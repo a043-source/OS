@@ -93,7 +93,8 @@ be missing on a development machine; startup logs a warning and continues.
 
 The ISO boots as a live Debian system:
 
-1. BIOS/UEFI and Linux kernel.
+1. BIOS/UEFI and Linux kernel. The ISO boots its live entry immediately: no
+   boot menu, no Debian splash image and no beep.
 2. systemd starts `oldpc2cloud.service` on `/dev/tty1`.
 3. OldPC2Cloud shows the splash screen and plays the startup sound when enabled.
 4. Incomplete first-boot setup opens the onboarding wizard.

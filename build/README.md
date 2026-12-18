@@ -207,8 +207,12 @@ interactive terminal, otherwise headless). Wi-Fi hardware cannot be emulated
 by this helper; test Wi-Fi on real hardware or with a USB Wi-Fi passthrough.
 
 Expected boot flow: BIOS/UEFI -> Linux kernel -> OldPC2Cloud splash (and startup
-sound if audio is present) -> onboarding wizard -> main TUI. No login prompt or
-shell is shown during normal operation.
+sound if audio is present) -> onboarding wizard -> main TUI. The ISO boots its
+live entry immediately. The bootloader overrides in
+`build/live-build/bootloaders/` remove the Debian boot menu, the hard-hat splash
+image and the GRUB beep; both the BIOS/ISOLINUX and the UEFI/GRUB paths use a
+plain black screen until OldPC2Cloud starts. No login prompt or shell is shown
+during normal operation.
 
 ## Notes and limitations
 

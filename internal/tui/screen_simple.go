@@ -215,6 +215,14 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 		lines = append(lines, "")
 	}
 
+	divW := w - 4
+	if divW > 40 {
+		divW = 40
+	}
+	if divW < 8 {
+		divW = 8
+	}
+	lines = append(lines, "", "  "+s.borderChar(strings.Repeat("─", divW)))
 	lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), m.networkStatusSummary(lang), 13, w, s)...)
 	lines = append(lines, kvLines(i18n.T(lang, "Uptime", "Laufzeit"), formatUptime(snap.Uptime), 13, w, s)...)
 
@@ -347,16 +355,19 @@ func (m *MainModel) renderSystemInfo(w, h int, preview bool, lang string) string
 	add(i18n.T(lang, "Operating system", "Betriebssystem"), value(osName))
 	add(i18n.T(lang, "Kernel", "Kernel"), value(kernel))
 	add(i18n.T(lang, "Architecture", "Architektur"), value(arch))
+	lines = append(lines, "")
 	add(i18n.T(lang, "CPU", "Prozessor"), value(cpuModel))
 	add(i18n.T(lang, "CPU cores", "CPU-Kerne"), value(cores)+"   "+i18n.T(lang, "load", "Last")+": "+value(load))
 	add(i18n.T(lang, "Memory", "Arbeitsspeicher"), value(mem))
 	add(i18n.T(lang, "Swap", "Auslagerung"), value(swap))
+	lines = append(lines, "")
 	add(i18n.T(lang, "Uptime", "Laufzeit"), value(uptime))
 	add(i18n.T(lang, "Boot time", "Startzeit"), value(bootTime))
 	add(i18n.T(lang, "Timezone", "Zeitzone"), m.cfg.System.Timezone)
 	add(i18n.T(lang, "Language", "Sprache"), m.cfg.System.Language)
 	add(i18n.T(lang, "Theme", "Design"), m.cfg.Interface.Theme+"  ("+i18n.T(lang, "accent", "Akzent")+": "+m.cfg.Interface.Accent+")")
 	add(i18n.T(lang, "Keyboard layout", "Tastaturlayout"), m.cfg.System.KeyboardLayout)
+	lines = append(lines, "")
 	add(i18n.T(lang, "Network", "Netzwerk"), m.networkStatusSummary(lang))
 	add(i18n.T(lang, "Installed modules", "Installierte Module"), fmt.Sprintf("%d", len(m.modules)))
 	add(i18n.T(lang, "OldPC2Cloud", "OldPC2Cloud"), "v"+m.env.Version)

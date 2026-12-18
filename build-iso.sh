@@ -339,7 +339,11 @@ run_checks() {
 		build/live-build/hooks/live/0100-oldpc2cloud.hook.chroot \
 		build/live-build/hooks/live/0200-oldpc2cloud-kernel.hook.chroot \
 		build/live-build/includes.chroot/etc/default/keyboard \
-		build/live-build/includes.chroot/etc/default/console-setup; do
+		build/live-build/includes.chroot/etc/default/console-setup \
+		build/live-build/bootloaders/isolinux/isolinux.cfg \
+		build/live-build/bootloaders/isolinux/live.cfg.in \
+		build/live-build/bootloaders/grub-pc/config.cfg \
+		build/live-build/bootloaders/splash.svg; do
 		if [[ ! -e "$REPO_ROOT/$rel" ]]; then
 			missing_inputs+=("$rel")
 		fi
@@ -351,7 +355,7 @@ run_checks() {
 		CHECK_INPUTS_FAILED=1
 		check_fail "missing repository inputs: ${missing_inputs[*]}"
 	else
-		check_pass "repository inputs present (Go app, settings example, sound, themes, units, live-build templates)"
+		check_pass "repository inputs present (Go app, settings example, sound, themes, units, live-build templates, bootloader configs)"
 	fi
 
 	if [[ -f "$REPO_ROOT/assets/sounds/startup.wav" ]]; then
@@ -566,8 +570,21 @@ prepare_live_config() {
 		die "lb config failed"
 	fi
 
-	# Copy static live-build templates (package list, hook, default keyboard file).
+	# Copy static live-build templates (package list, hooks, keyboard files and
+	# the silent direct-boot bootloader overrides).
 	cp -a -- "$TEMPLATE_DIR/." "$WORK_DIR/config/"
+
+	# The bootloader overrides remove the Debian boot menu and hard-hat splash.
+	# Fail early instead of silently building an ISO with the default menu.
+	local boot_file
+	for boot_file in \
+		"$WORK_DIR/config/bootloaders/isolinux/isolinux.cfg" \
+		"$WORK_DIR/config/bootloaders/isolinux/live.cfg.in" \
+		"$WORK_DIR/config/bootloaders/grub-pc/config.cfg" \
+		"$WORK_DIR/config/bootloaders/splash.svg"; do
+		[[ -f "$boot_file" ]] || die "live-build bootloader template missing: $boot_file"
+	done
+
 	local hook_file
 	for hook_file in "$WORK_DIR"/config/hooks/live/*.hook.chroot; do
 		[[ -f "$hook_file" ]] || die "live-build hook missing from templates: $hook_file"
@@ -614,7 +631,7 @@ prepare_live_config() {
 	[[ -s "$inc/etc/oldpc2cloud/settings.json" ]] || die "staged settings.json missing"
 	[[ -s "$inc/usr/share/oldpc2cloud/sounds/startup.wav" ]] || die "staged startup.wav missing"
 
-	log "live-build config prepared in $WORK_DIR (packages, app, assets, $theme_count theme(s), systemd units, hooks)"
+	log "live-build config prepared in $WORK_DIR (packages, app, assets, $theme_count theme(s), systemd units, hooks, silent boot configs)"
 }
 
 run_lb_build() {

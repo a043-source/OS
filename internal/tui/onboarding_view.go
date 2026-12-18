@@ -225,7 +225,7 @@ func (m *OnboardingModel) welcomeBody(innerW, innerH int, lang string) string {
 	if len(lines)+1+len(features)+2 <= innerH {
 		lines = append(lines, "")
 		for _, f := range features {
-			lines = append(lines, centerANSI(s.muted().Render("- "+f), innerW))
+			lines = append(lines, centerANSI(s.accent().Render("· ")+s.muted().Render(f), innerW))
 		}
 	}
 	lines = append(lines, "", button)

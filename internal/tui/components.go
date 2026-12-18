@@ -229,7 +229,7 @@ func (s Styles) keyHints(pairs ...string) string {
 			parts = append(parts, s.key(k)+" "+s.muted().Render(label))
 		}
 	}
-	return strings.Join(parts, "  ")
+	return strings.Join(parts, s.muted().Render("  ·  "))
 }
 
 // lineList renders the visible window of lines around selected and returns
