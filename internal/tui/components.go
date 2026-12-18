@@ -250,6 +250,42 @@ func lineList(lines []string, selected, height int, render func(i int, line stri
 	return out, start
 }
 
+// loader renders an indeterminate loading bar of width cells. A short bright
+// segment moves back and forth; frame is an incrementing counter and 0 gives a
+// static bar for the first frame or when animations are off.
+func (s Styles) loader(frame, width int) string {
+	if width < 4 {
+		width = 4
+	}
+	const seg = 4
+	span := width - seg
+	pos := 0
+	if span > 0 && frame > 0 {
+		phase := frame % (2 * span)
+		if phase > span {
+			phase = 2*span - phase
+		}
+		pos = phase
+	}
+	head := pos + seg - 1
+	var b strings.Builder
+	for i := 0; i < width; i++ {
+		switch {
+		case i == head:
+			b.WriteString(s.accentBold().Render("█"))
+		case i == head-1:
+			b.WriteString(s.accent().Render("▓"))
+		case i == head-2:
+			b.WriteString(s.accent().Render("▒"))
+		case i == head-3:
+			b.WriteString(s.muted().Render("▒"))
+		default:
+			b.WriteString(s.borderChar("░"))
+		}
+	}
+	return b.String()
+}
+
 // spinnerFrame returns a rotating ASCII spinner frame. frame is an incrementing
 // counter; animations off can pass -1 to use the static first frame.
 func spinnerFrame(frame int) string {

@@ -9,7 +9,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"oldpc2cloud/internal/config"
-	"oldpc2cloud/internal/i18n"
 	"oldpc2cloud/internal/onboarding"
 )
 
@@ -139,7 +138,7 @@ func (a *App) splashCommands() tea.Cmd {
 }
 
 func (a *App) splashTickCmd() tea.Cmd {
-	return tea.Tick(180*time.Millisecond, func(time.Time) tea.Msg { return splashTickMsg{} })
+	return tea.Tick(110*time.Millisecond, func(time.Time) tea.Msg { return splashTickMsg{} })
 }
 
 func (a *App) enterMain(cfg *config.Config, state *onboarding.State) {
@@ -319,63 +318,28 @@ func (a *App) View() string {
 	return a.viewSplash(w, h)
 }
 
+// viewSplash shows only a loading animation in the middle of the screen.
 func (a *App) viewSplash(w, h int) string {
 	s := a.styles
+	frame := a.splashFrame
 	if a.cfg == nil {
 		s = newStyles("dark", "white")
+	} else if !a.cfg.Interface.Animations {
+		frame = 0
 	}
-	lang := i18n.English
-	if a.cfg != nil {
-		lang = a.cfg.System.Language
+	barW := w - 8
+	if barW > 24 {
+		barW = 24
 	}
-	var logo []string
-	if a.cfg != nil && a.cfg.Boot.ShowLogo {
-		if art := logoArt(w - 4); art != nil {
-			for _, row := range art {
-				logo = append(logo, s.accentBold().Render(row))
-			}
-		}
+	if barW < 8 {
+		barW = 8
 	}
-	if len(logo) == 0 {
-		logo = []string{s.accentBold().Render("O L D P C 2 C L O U D")}
-	}
-	tagline := s.muted().Render(strings.ToUpper(i18n.T(lang, "YOUR HOME SERVER. SIMPLIFIED.", "DEIN HEIMSERVER. GANZ EINFACH.")))
-
-	spinner := "-"
-	if a.cfg == nil || a.cfg.Interface.Animations {
-		spinner = spinnerFrame(a.splashFrame)
-	}
-	dots := "..."
-	if a.cfg != nil && a.cfg.Interface.Animations {
-		dots = strings.Repeat(".", a.splashFrame%4)
-	}
-	status := s.accentBold().Render("["+spinner+"]") + " " + s.text().Render(i18n.T(lang, "Starting OldPC2Cloud", "OldPC2Cloud wird gestartet")+dots)
-	sub := i18n.T(lang, "Preparing your server console", "Server-Konsole wird vorbereitet")
-	if a.ob != nil {
-		sub = i18n.T(lang, "Preparing first-time setup", "Ersteinrichtung wird vorbereitet")
-	} else if a.main != nil {
-		host := ""
-		if a.cfg != nil {
-			host = a.cfg.System.Hostname
-		}
-		sub = i18n.T(lang, "Loading the console for ", "Konsole wird geladen für ") + host
-	}
-
-	block := []string{""}
-	block = append(block, logo...)
-	block = append(block, "", tagline, "", status, s.muted().Render(sub), "", s.muted().Render("v"+a.env.Version))
-	top := (h - len(block)) / 2
-	if top < 0 {
-		top = 0
-	}
+	loader := s.loader(frame, barW)
+	mid := h / 2
 	lines := make([]string, 0, h)
 	for i := 0; i < h; i++ {
-		line := ""
-		if i >= top && i-top < len(block) {
-			line = block[i-top]
-		}
-		if line != "" {
-			lines = append(lines, s.screenLine(centerANSI(line, w), w))
+		if i == mid {
+			lines = append(lines, s.screenLine(centerANSI(loader, w), w))
 		} else {
 			lines = append(lines, s.screenLine("", w))
 		}
