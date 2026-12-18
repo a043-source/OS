@@ -8,6 +8,10 @@
 # Dockerfile in the repository root. The ISO is a live image: it boots straight
 # into OldPC2Cloud and does not install to disk. On a USB stick written by
 # Rufus with a persistent partition, setup and settings survive a reboot.
+#
+# Each build stage is its own step, so the run page shows the current step and
+# which step failed: build tools, app binary, live-build configuration, Debian
+# base system, packages/live system, ISO image, verification.
 name: Build ISO
 
 on:
@@ -25,6 +29,7 @@ concurrency:
 
 jobs:
   iso:
+    name: Build OldPC2Cloud ISO
     runs-on: ubuntu-latest
     timeout-minutes: 240
     container:
@@ -32,15 +37,32 @@ jobs:
       # live-build needs mount, chroot and loop devices inside the container.
       options: --privileged
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build ISO
+      - name: Install build tools
         run: |
           set -eux
           chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/*.hook.chroot
-          ./build-iso.sh --install-deps
-          ls -l dist/
+          ./build-iso.sh --stage deps
+
+      - name: Build OldPC2Cloud binary
+        run: ./build-iso.sh --stage app
+
+      - name: Prepare live-build configuration
+        run: ./build-iso.sh --stage config
+
+      - name: Download Debian base system
+        run: ./build-iso.sh --stage bootstrap
+
+      - name: Install packages and build live system
+        run: ./build-iso.sh --stage chroot
+
+      - name: Create bootable ISO image
+        run: ./build-iso.sh --stage binary
+
+      - name: Verify ISO and write checksum
+        run: ./build-iso.sh --stage verify
 
       - name: Upload build log
         if: always()

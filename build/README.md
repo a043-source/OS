@@ -63,8 +63,16 @@ sudo ./build-iso.sh --vm
 ```
 
 Options: `--check`, `--install-deps`, `--clean`, `--keep-work`, `--vm`,
-`--release CODENAME`, `--mirror URL`, `--security-mirror URL`,
+`--stage NAME`, `--release CODENAME`, `--mirror URL`, `--security-mirror URL`,
 `--extra-packages "pkg1 pkg2"`, `--go PATH`, `--help`.
+
+`--stage NAME` runs only one build stage and stops. The stages, in order, are
+`deps` (install host packages and check), `app` (build the Go binary), `config`
+(prepare `lb config` and stage files), `bootstrap` (`lb bootstrap`), `chroot`
+(`lb chroot`), `binary` (`lb binary`) and `verify` (verify the ISO, copy it to
+`dist/` and clean up). The GitHub Actions workflow uses these stages as
+separate job steps, so the Actions run page shows the current step and which
+step failed. Without `--stage`, the script runs the complete build as before.
 
 Environment overrides: `DEBIAN_RELEASE` (default `trixie`), `DEBIAN_MIRROR`,
 `DEBIAN_SECURITY_MIRROR`, `EXTRA_PACKAGES`, `APP_VERSION`, `GO`, `KEEP_WORK`.
@@ -126,7 +134,9 @@ sudo ./build-iso.sh --release bookworm \
    | `/etc/systemd/logind.conf.d/10-oldpc2cloud.conf` | `systemd/oldpc2cloud-logind.conf` |
    | `/usr/lib/tmpfiles.d/oldpc2cloud.conf` | `systemd/oldpc2cloud.tmpfiles.conf` |
 
-6. Run `lb build`, logging to `build/iso-build.log`.
+6. Run `lb build`, logging to `build/iso-build.log`. In GitHub Actions this is
+   split into the visible steps `lb bootstrap` (Debian base system),
+   `lb chroot` (packages and live system) and `lb binary` (ISO image).
 7. Verify the resulting image: ISO 9660 format, minimum size, El Torito boot
    entries for both BIOS and UEFI, hybrid MBR/GPT system area. Copy it
    atomically to `dist/oldpc2cloud.iso` and write the SHA-256 file.

@@ -9,6 +9,7 @@
 #   sudo ./build-iso.sh --check          # check dependencies/inputs only
 #   sudo ./build-iso.sh --install-deps   # apt-get install host packages first
 #   sudo ./build-iso.sh --clean          # remove build/live-work and outputs
+#   sudo ./build-iso.sh --stage app      # run one build stage (see --help)
 #
 # On Windows without WSL, run the same build in a Debian container (needs
 # Docker Desktop with a Linux container engine):
@@ -97,6 +98,13 @@ Options:
   --clean                  Remove build/live-work, build/oldpc2cloud, the ISO
                            build log and dist/oldpc2cloud.iso(.sha256), then exit.
   --keep-work              Keep build/live-work after a successful build.
+  --stage NAME             Run only one build stage, then exit. Stages in
+                           order: deps (install host packages and check),
+                           app (build the Go binary), config (prepare lb
+                           config and stage files), bootstrap (lb bootstrap),
+                           chroot (lb chroot), binary (lb binary), verify
+                           (verify the ISO, write dist/ and clean up).
+                           Used by the GitHub Actions workflow.
   --vm                     Launch scripts/test-vm.sh for the finished ISO.
   --release CODENAME       Debian release to build (default: trixie).
   --mirror URL             Debian package mirror.
@@ -617,6 +625,18 @@ run_lb_build() {
 	fi
 }
 
+# Run one live-build stage (lb bootstrap, lb chroot or lb binary) and append its
+# output to $BUILD_LOG. The GitHub Actions workflow calls the stages as separate
+# steps so the run page shows where the build is.
+run_lb_stage() {
+	local stage="$1" label="$2"
+	log "$label (lb $stage)"
+	log "Full log: $BUILD_LOG"
+	if ! (cd "$WORK_DIR" && DEBIAN_FRONTEND=noninteractive lb "$stage") 2>&1 | tee -a "$BUILD_LOG"; then
+		die "lb $stage failed. See $BUILD_LOG; the work directory was kept at $WORK_DIR for inspection (use --clean to remove it)."
+	fi
+}
+
 find_built_iso() {
 	local candidate
 	for candidate in \
@@ -685,6 +705,74 @@ verify_and_publish_iso() {
 	log "Checksum written to dist/oldpc2cloud.iso.sha256"
 }
 
+# Run a single build stage for staged/CI builds (--stage NAME). Each stage uses
+# the outputs of the previous one in build/ and build/live-work/.
+run_stage() {
+	local stage="$1"
+
+	case "$stage" in
+	deps)
+		install_host_deps
+		;;
+	app | config | bootstrap | chroot | binary | verify)
+		if ((EUID != 0)); then
+			die "Root privileges are required for stage '$stage'. Run: sudo ./build-iso.sh --stage $stage"
+		fi
+		;;
+	esac
+
+	case "$stage" in
+	deps)
+		if ! run_checks "build"; then
+			print_check_hints
+			exit 1
+		fi
+		log "Stage complete: build tools installed and checked"
+		;;
+	app)
+		if ! run_checks "build"; then
+			print_check_hints
+			exit 1
+		fi
+		build_app_binary
+		log "Stage complete: OldPC2Cloud binary built"
+		;;
+	config)
+		[[ -x "$APP_BIN" ]] || die "Stage 'config' needs $APP_BIN; run --stage app first"
+		prepare_live_config
+		log "Stage complete: live-build configuration prepared"
+		;;
+	bootstrap)
+		[[ -d "$WORK_DIR/config" ]] || die "Stage 'bootstrap' needs $WORK_DIR/config; run --stage config first"
+		mkdir -p "$BUILD_DIR"
+		: >"$BUILD_LOG"
+		run_lb_stage bootstrap "Downloading the Debian base system"
+		log "Stage complete: Debian base system bootstrapped"
+		;;
+	chroot)
+		[[ -d "$WORK_DIR/config" ]] || die "Stage 'chroot' needs $WORK_DIR/config; run --stage config first"
+		[[ -d "$WORK_DIR/chroot" ]] || die "Stage 'chroot' needs $WORK_DIR/chroot; run --stage bootstrap first"
+		run_lb_stage chroot "Installing packages and configuring the live system"
+		log "Stage complete: live system built"
+		;;
+	binary)
+		[[ -d "$WORK_DIR/chroot" ]] || die "Stage 'binary' needs $WORK_DIR/chroot; run --stage chroot first"
+		run_lb_stage binary "Creating the bootable ISO image"
+		log "Stage complete: ISO image created"
+		;;
+	verify)
+		verify_and_publish_iso
+		if ((OPT_KEEP_WORK == 1)) || [[ "$KEEP_WORK" == "1" || "$KEEP_WORK" == "true" || "$KEEP_WORK" == "yes" ]]; then
+			log "Keeping live-build work directory at $WORK_DIR"
+		else
+			log "Removing live-build work directory $WORK_DIR (pass --keep-work to keep it)"
+			rm -rf -- "$WORK_DIR"
+		fi
+		log "Build complete: dist/oldpc2cloud.iso"
+		;;
+	esac
+}
+
 # ---------------------------------------------------------------------------
 # Argument parsing
 # ---------------------------------------------------------------------------
@@ -692,6 +780,7 @@ OPT_CHECK=0
 OPT_INSTALL_DEPS=0
 OPT_CLEAN=0
 OPT_KEEP_WORK=0
+OPT_STAGE=""
 OPT_VM=0
 OPT_IN_CONTAINER=0
 
@@ -720,6 +809,24 @@ while (($# > 0)); do
 	--in-container)
 		OPT_IN_CONTAINER=1
 		shift
+		;;
+	--stage)
+		if (($# < 2)) || [[ -z "$2" ]]; then
+			printf 'ERROR: --stage needs a stage name: deps, app, config, bootstrap, chroot, binary, verify or all\n' >&2
+			usage >&2
+			exit 2
+		fi
+		case "$2" in
+		deps | app | config | bootstrap | chroot | binary | verify | all)
+			OPT_STAGE="$2"
+			;;
+		*)
+			printf 'ERROR: unknown stage: %s (use deps, app, config, bootstrap, chroot, binary, verify or all)\n' "$2" >&2
+			usage >&2
+			exit 2
+			;;
+		esac
+		shift 2
 		;;
 	--release)
 		if (($# < 2)) || [[ -z "$2" ]]; then
@@ -790,6 +897,12 @@ fi
 
 validate_build_parameters
 
+if [[ -n "$OPT_STAGE" && "$OPT_STAGE" != "all" ]]; then
+	if ((OPT_CHECK == 1 || OPT_CLEAN == 1 || OPT_VM == 1 || OPT_IN_CONTAINER == 1)); then
+		die "--stage cannot be combined with --check, --clean, --vm or --in-container"
+	fi
+fi
+
 if ((OPT_IN_CONTAINER == 1)); then
 	if ((OPT_VM == 1)); then
 		die "--vm needs QEMU and cannot be used with --in-container; test dist/oldpc2cloud.iso in a virtual machine on the host"
@@ -803,6 +916,11 @@ fi
 
 if ((OPT_INSTALL_DEPS == 1)); then
 	install_host_deps
+fi
+
+if [[ -n "$OPT_STAGE" && "$OPT_STAGE" != "all" ]]; then
+	run_stage "$OPT_STAGE"
+	exit 0
 fi
 
 check_phase="build"

@@ -311,6 +311,7 @@ create a source archive or a fake image.
 sudo ./build-iso.sh             # build dist/oldpc2cloud.iso + .sha256
 sudo ./build-iso.sh --install-deps
 sudo ./build-iso.sh --vm        # build, then start scripts/test-vm.sh
+sudo ./build-iso.sh --stage app # run one build stage (see --help)
 ./build-iso.sh --help
 ```
 
@@ -335,7 +336,8 @@ Stages:
    (package list, chroot hooks, default keyboard and console-setup files).
 4. Stage the binary, example settings, startup WAV, themes, units, logind and
    tmpfiles configuration into the live filesystem.
-5. Run `lb build`, logging to `build/iso-build.log`.
+5. Run `lb build`, logging to `build/iso-build.log`. GitHub Actions runs
+   `lb bootstrap`, `lb chroot` and `lb binary` as separate steps.
 6. Verify the result is ISO 9660, large enough, and has BIOS + UEFI El Torito
    boot entries (with a hybrid-boot warning check), then publish
    `dist/oldpc2cloud.iso` and `dist/oldpc2cloud.iso.sha256`.
@@ -428,8 +430,11 @@ and a GitHub repository with this project.
 
 Notes:
 
-- The workflow file is `.github/workflows/build-iso.yml`. Artifacts are kept for
-  14 days. The workflow also uploads `build/iso-build.log` to the run page.
+- The workflow file is `.github/workflows/build-iso.yml`. Each build stage is a
+  separate step (build tools, app binary, live-build configuration, Debian base
+  system, packages/live system, ISO image, verification), so the run page shows
+  the current step and which step failed. Artifacts are kept for 14 days. The
+  workflow also uploads `build/iso-build.log` to the run page.
 - The ISO is a live image. It boots straight into OldPC2Cloud from USB or CD
   and does not install to disk. Write it to a USB stick with Rufus and a
   persistent partition size above 0 so the setup survives a reboot; see
