@@ -99,14 +99,17 @@ sudo ./build-iso.sh --release bookworm \
      firmware-iwlwifi.
    - `hooks/live/0100-oldpc2cloud.hook.chroot`: verifies the staged files,
      enables the OldPC2Cloud units, masks gettys/autovt/live-config, disables
-     SSH, removes build-time SSH host keys and enables console-setup.
+     SSH, removes build-time SSH host keys, enables console-setup and sets
+     journald to `Storage=persistent` so logs survive a reboot.
    - `hooks/live/0200-oldpc2cloud-kernel.hook.chroot`: installs
      `linux-image-amd64` from `<release>-backports` (Linux 7.x on trixie)
      because Debian 13's 6.12 kernel lacks the rtw88 USB driver for
      RTL8812AU/RTL8821AU sticks (for example the TP-Link Archer T2U Plus).
      The kernel includes `rtw88_8821au`; firmware-realtek provides
-     `rtw88/rtw8821a_fw.bin`. The hook verifies the module, removes the old
-     6.12 kernel packages and fails the build if the module is missing.
+     `rtw88/rtw8821a_fw.bin`. The hook verifies the module and firmware, writes
+     `/etc/modules-load.d/oldpc2cloud-wifi.conf` so `rtw88_8821au` loads at
+     boot, removes the old 6.12 kernel packages and fails the build if the
+     module or firmware is missing.
    - `includes.chroot/etc/default/keyboard`: US default; onboarding changes it.
    - `includes.chroot/etc/default/console-setup`: Terminus 12x24 console font,
      so the interface is larger on high-resolution screens.

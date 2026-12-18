@@ -43,8 +43,18 @@ if ! find "/lib/modules/$KVER" -name 'rtw88_8821au.ko*' 2>/dev/null | grep -q .;
 fi
 
 if [ ! -e "/lib/firmware/rtw88/rtw8821a_fw.bin" ] && [ ! -e "/usr/lib/firmware/rtw88/rtw8821a_fw.bin" ]; then
-	say "WARNING: rtw88/rtw8821a_fw.bin is missing; check the firmware-realtek package."
+	fail "rtw88/rtw8821a_fw.bin is missing; firmware-realtek must provide the RTL8821AU firmware"
 fi
+
+# Load the driver explicitly at boot. udev normally autoloads it from
+# modules.alias, but systemd-modules-load makes sure the module is present even
+# when the adapter is present before udev coldplug finishes.
+install -d -m 0755 /etc/modules-load.d
+cat > /etc/modules-load.d/oldpc2cloud-wifi.conf <<'EOF'
+# OldPC2Cloud: in-kernel driver for RTL8811AU/RTL8821AU USB Wi-Fi adapters.
+rtw88_8821au
+EOF
+chmod 0644 /etc/modules-load.d/oldpc2cloud-wifi.conf
 
 # Remove the old kernel packages so the image boots the new kernel only.
 for pkg in $(dpkg-query -W -f '${Package}\n' 'linux-image-*-amd64' 2>/dev/null || true); do
@@ -62,4 +72,4 @@ done
 
 apt-get clean >/dev/null 2>&1 || true
 
-say "Installed kernel $KVER with rtw88_8821au and firmware for RTL8812AU/RTL8821AU USB Wi-Fi sticks."
+say "Installed kernel $KVER with rtw88_8821au, its firmware and boot-time module autoload for RTL8812AU/RTL8821AU USB Wi-Fi sticks."

@@ -432,6 +432,15 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 				lines = append(lines, m.errorLines(m.netErr, innerW)...)
 				lines = append(lines, "")
 			}
+			if len(m.wifiIfaces) == 0 && m.wifiDiag != nil {
+				if diag := wifiDiagnosisLines(m.wifiDiag, lang); len(diag) > 0 {
+					lines = append(lines, s.accentBold().Render("  "+i18n.T(lang, "Wi-Fi diagnosis", "WLAN-Diagnose")))
+					for _, dl := range diag {
+						lines = append(lines, m.mutedLines(dl, innerW)...)
+					}
+					lines = append(lines, "")
+				}
+			}
 			lines = append(lines, m.mutedLines(i18n.T(lang, "OldPC2Cloud checks real connectivity after applying a connection. You can configure networking later in the Network app.", "OldPC2Cloud prüft nach dem Anwenden einer Verbindung die echte Konnektivität. Du kannst das Netzwerk später in der Netzwerk-App einrichten."), innerW)...)
 		}
 

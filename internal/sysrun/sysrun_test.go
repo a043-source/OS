@@ -41,6 +41,30 @@ func TestExecRunnerRunsCommandsAndInput(t *testing.T) {
 	}
 }
 
+func TestExecRunnerRunRawPreservesLines(t *testing.T) {
+	ctx := context.Background()
+	r := ExecRunner{}
+	out, err := r.RunRaw(ctx, "sh", "-c", "printf 'eth0:ethernet:connected:Wired  connection 1\nwlan0:wifi:disconnected:\n\nlo:loopback:unmanaged:'")
+	if err != nil {
+		t.Fatalf("RunRaw: %v", err)
+	}
+	want := "eth0:ethernet:connected:Wired  connection 1\nwlan0:wifi:disconnected:\n\nlo:loopback:unmanaged:"
+	if out != want {
+		t.Errorf("RunRaw output = %q, want %q", out, want)
+	}
+	if _, err := r.RunRaw(ctx, "sh", "-c", "printf 'line one\nline two\n' >&2; exit 3"); err == nil {
+		t.Fatal("failing raw command returned no error")
+	} else if !strings.Contains(err.Error(), "line one line two") || strings.Contains(err.Error(), "\n") {
+		t.Errorf("raw error should carry a one-line summary: %q", err.Error())
+	}
+}
+
+func TestRunRawOutputFallsBackForOtherRunners(t *testing.T) {
+	if _, err := RunRawOutput(context.Background(), GuardedRunner{}, "nmcli", "device", "status"); !errors.Is(err, ErrDisabled) {
+		t.Errorf("GuardedRunner raw fallback error = %v, want ErrDisabled", err)
+	}
+}
+
 func TestGuardedRunnerRefusesAllHostCommands(t *testing.T) {
 	ctx := context.Background()
 	g := GuardedRunner{}

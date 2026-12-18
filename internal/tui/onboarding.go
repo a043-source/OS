@@ -42,6 +42,7 @@ type obTickMsg time.Time
 type obNetDevicesMsg struct {
 	eth  []network.Interface
 	wifi []network.Interface
+	diag *network.WifiDiagnostic
 	err  error
 }
 
@@ -100,6 +101,7 @@ type OnboardingModel struct {
 	wifiScan   bool
 	wifiPass   textinput.Model
 	wifiTarget network.WifiNetwork
+	wifiDiag   *network.WifiDiagnostic
 
 	// Server step
 	serverFocus int
@@ -286,6 +288,7 @@ func (m *OnboardingModel) setupStep(step int) tea.Cmd {
 		m.ethIface = ""
 		m.wifiDevice = ""
 		m.wifiNets = nil
+		m.wifiDiag = nil
 		m.netErr = ""
 		m.blurAll()
 		m.netLoading = true
@@ -352,9 +355,11 @@ func (m *OnboardingModel) loadNetDevicesCmd() tea.Cmd {
 		if svc == nil {
 			return obNetDevicesMsg{err: errors.New("network service is not available")}
 		}
-		all, err := svc.Interfaces(context.Background())
+		ctx := context.Background()
+		diag := svc.PrepareWifi(ctx)
+		all, err := svc.Interfaces(ctx)
 		if err != nil {
-			return obNetDevicesMsg{err: err}
+			return obNetDevicesMsg{diag: &diag, err: err}
 		}
 		var eth, wifi []network.Interface
 		for _, iface := range all {
@@ -365,7 +370,7 @@ func (m *OnboardingModel) loadNetDevicesCmd() tea.Cmd {
 				wifi = append(wifi, iface)
 			}
 		}
-		return obNetDevicesMsg{eth: eth, wifi: wifi}
+		return obNetDevicesMsg{eth: eth, wifi: wifi, diag: &diag}
 	}
 }
 
@@ -454,6 +459,7 @@ func (m *OnboardingModel) Update(msg tea.Msg) tea.Cmd {
 		m.netLoading = false
 		m.ethIfaces = msg.eth
 		m.wifiIfaces = msg.wifi
+		m.wifiDiag = msg.diag
 		if msg.err != nil {
 			m.netErr = msg.err.Error()
 		}

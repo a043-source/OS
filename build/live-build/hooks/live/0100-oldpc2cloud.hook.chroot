@@ -56,6 +56,16 @@ chmod 0644 /usr/share/oldpc2cloud/themes/*.json
 chmod 0644 "$UNIT_DIR/oldpc2cloud.service" "$UNIT_DIR/oldpc2cloud-ssh-hostkeys.service" \
 	/usr/lib/tmpfiles.d/oldpc2cloud.conf /etc/systemd/logind.conf.d/10-oldpc2cloud.conf
 
+# Keep the kernel and NetworkManager journal across reboots so Wi-Fi and boot
+# problems can still be diagnosed after a restart (bounded by journald's
+# default space limits).
+install -d -m 0755 /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/oldpc2cloud.conf <<'EOF'
+[Journal]
+Storage=persistent
+EOF
+chmod 0644 /etc/systemd/journald.conf.d/oldpc2cloud.conf
+
 # ---------------------------------------------------------------------------
 # 3. Enable OldPC2Cloud and per-boot SSH host-key generation.
 # ---------------------------------------------------------------------------
@@ -105,4 +115,4 @@ fi
 say "Installed OldPC2Cloud app, settings, startup sound and $theme_count theme(s)."
 say "Enabled oldpc2cloud.service and oldpc2cloud-ssh-hostkeys.service."
 say "Masked gettys, autovt, live-config and Ctrl+Alt+Del reboot; SSH is disabled by default."
-say "Enabled console-setup.service for the larger console font."
+say "Enabled console-setup.service for the larger console font and persistent journald logs."

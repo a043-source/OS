@@ -51,11 +51,14 @@ type networkScreenState struct {
 	wifiTarget network.WifiNetwork
 	wifiSel    int
 	wifiPass   textinput.Model
+	wifiDiag   *network.WifiDiagnostic
+	wifiRetry  bool
 }
 
 type netTickMsg time.Time
 type netLoadedMsg struct {
 	ifaces []network.Interface
+	diag   *network.WifiDiagnostic
 	err    error
 }
 type netVerifyMsg struct{ err error }
@@ -141,16 +144,40 @@ func (m *MainModel) initNetworkState() tea.Cmd {
 	return m.startIfacesLoad()
 }
 
-func (m *MainModel) startIfacesLoad() tea.Cmd {
+func (m *MainModel) ifacesLoadCmd() tea.Cmd {
 	svc := m.env.Network
-	cmd := func() tea.Msg {
+	return func() tea.Msg {
 		if svc == nil {
 			return netLoadedMsg{err: fmt.Errorf("network service is not available")}
 		}
-		ifaces, err := svc.Interfaces(context.Background())
-		return netLoadedMsg{ifaces: ifaces, err: err}
+		ctx := context.Background()
+		diag := svc.PrepareWifi(ctx)
+		ifaces, err := svc.Interfaces(ctx)
+		return netLoadedMsg{ifaces: ifaces, diag: &diag, err: err}
 	}
-	return m.beginNetBusy(i18n.T(m.cfg.System.Language, "Loading network interfaces...", "Netzwerkschnittstellen werden geladen..."), cmd)
+}
+
+func (m *MainModel) startIfacesLoad() tea.Cmd {
+	return m.beginNetBusy(i18n.T(m.cfg.System.Language, "Loading network interfaces...", "Netzwerkschnittstellen werden geladen..."), m.ifacesLoadCmd())
+}
+
+// beginWifiFlow opens the Wi-Fi scan or adapter selection for the detected
+// adapters. Without an adapter it shows the real detection message.
+func (m *MainModel) beginWifiFlow(wifi []network.Interface) tea.Cmd {
+	lang := m.cfg.System.Language
+	if len(wifi) == 0 {
+		m.net.errMsg = i18n.T(lang, "No Wi-Fi adapter was detected. Connect one and refresh.", "Kein WLAN-Adapter erkannt. Schließe einen an und aktualisiere.")
+		return nil
+	}
+	m.net.wifiIfaces = wifi
+	if len(wifi) == 1 {
+		m.net.wifiDevice = wifi[0].Device
+		m.net.wifiTarget = network.WifiNetwork{}
+		return m.startNetScan(wifi[0].Device)
+	}
+	m.net.focus = 0
+	m.net.stage = netScreenWifiSelect
+	return nil
 }
 
 func (m *MainModel) startNetScan(device string) tea.Cmd {
@@ -251,7 +278,9 @@ func (m *MainModel) updateNetworkMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, nil
 	case netLoadedMsg:
 		m.net.busy = false
+		m.net.wifiDiag = msg.diag
 		if msg.err != nil {
+			m.net.wifiRetry = false
 			m.net.errMsg = msg.err.Error()
 			m.net.notice = ""
 			m.net.ifaces = nil
@@ -262,6 +291,10 @@ func (m *MainModel) updateNetworkMsg(msg tea.Msg) (bool, tea.Cmd) {
 		m.net.errMsg = ""
 		m.net.ifaces = msg.ifaces
 		m.cacheIfaces(msg.ifaces)
+		if m.net.wifiRetry {
+			m.net.wifiRetry = false
+			return true, m.beginWifiFlow(wifiIfacesFrom(msg.ifaces))
+		}
 		return true, nil
 	case netVerifyMsg:
 		m.net.busy = false
@@ -432,20 +465,13 @@ func (m *MainModel) updateNetworkKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 				m.net.stage = netScreenEthSelect
 				return false, nil
 			case 1:
-				wifi := wifiIfacesFrom(m.net.ifaces)
-				if len(wifi) == 0 {
-					m.net.errMsg = i18n.T(lang, "No Wi-Fi adapter was detected. Connect one and refresh.", "Kein WLAN-Adapter erkannt. Schließe einen an und aktualisiere.")
-					return false, nil
+				if wifi := wifiIfacesFrom(m.net.ifaces); len(wifi) > 0 {
+					return false, m.beginWifiFlow(wifi)
 				}
-				m.net.wifiIfaces = wifi
-				if len(wifi) == 1 {
-					m.net.wifiDevice = wifi[0].Device
-					m.net.wifiTarget = network.WifiNetwork{}
-					return false, m.startNetScan(wifi[0].Device)
-				}
-				m.net.focus = 0
-				m.net.stage = netScreenWifiSelect
-				return false, nil
+				// No adapter in the cached list: check the real hardware again,
+				// load the driver if needed and reload the interfaces.
+				m.net.wifiRetry = true
+				return false, m.beginNetBusy(i18n.T(lang, "Checking Wi-Fi adapter and driver...", "WLAN-Adapter und Treiber werden geprüft..."), m.ifacesLoadCmd())
 			case 2:
 				return false, m.startVerifyConnectivity()
 			case 3:
@@ -778,6 +804,16 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 			ifaceBlock = []string{"  " + s.muted().Render(i18n.T(lang, "No Ethernet or Wi-Fi adapters were detected.", "Keine Ethernet- oder WLAN-Adapter erkannt."))}
 		} else {
 			ifaceBlock = m.netIfaceLines(m.net.ifaces, w, lang)
+		}
+		if len(wifiIfacesFrom(m.net.ifaces)) == 0 && m.net.wifiDiag != nil {
+			if diag := wifiDiagnosisLines(m.net.wifiDiag, lang); len(diag) > 0 {
+				ifaceBlock = append(ifaceBlock, "", "  "+s.accentBold().Render(i18n.T(lang, "Wi-Fi diagnosis", "WLAN-Diagnose")))
+				for _, dl := range diag {
+					for _, l := range wrapText(dl, w-6) {
+						ifaceBlock = append(ifaceBlock, "  "+s.muted().Render(l))
+					}
+				}
+			}
 		}
 		space := h - len(head) - len(tail)
 		if space < 1 {

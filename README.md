@@ -107,8 +107,10 @@ section): Rufus creates an ext3 partition labelled `persistence` with
 (`/etc/oldpc2cloud/settings.json`), onboarding state, administrator account
 and NetworkManager profiles are stored there and the wizard does not start
 again after a reboot. Without a persistence partition the image runs as a
-normal live system and starts fresh on every boot. Installation to the
-internal disk is not implemented yet.
+normal live system and starts fresh on every boot. The kernel and service
+journal is kept in `/var/log/journal` (on the persistence partition when one
+exists) so Wi-Fi or boot problems can be diagnosed after a restart. Installation
+to the internal disk is not implemented yet.
 
 The image contains no desktop environment, no login manager and no shell prompt
 on the local console. `getty@tty1`–`tty6`, `autovt@.service`,
@@ -161,7 +163,14 @@ and adapt to 80x24 terminals as well as larger windows.
   WPA/WPA2/WPA3-Personal and open networks; unsupported WEP/enterprise security
   is rejected), verify internet connectivity by HTTP, and refresh interfaces.
   Applied connections are re-read from NetworkManager and connectivity is
-  verified before success is shown.
+  verified before success is shown. Before listing interfaces, OldPC2Cloud
+  checks the RTL8821AU USB driver (`rtw88_8821au`), firmware, rfkill and the
+  NetworkManager radio. If the driver was not loaded, it loads it and tries
+  safe repairs. When no Wi-Fi adapter is listed, the onboarding and Network
+  screens show a Wi-Fi diagnosis (kernel, USB adapter and bound driver, module,
+  firmware, kernel interfaces, NetworkManager, rfkill and the last kernel log
+  lines). A copy is written to `/var/lib/oldpc2cloud/wifi-diag.log`, and
+  journald keeps logs across reboots.
 - **Storage** shows mounted real filesystems with usage bars and warning/critical
   thresholds from configuration.
 - **System Information** shows hostname, OS, kernel, architecture, CPU model,

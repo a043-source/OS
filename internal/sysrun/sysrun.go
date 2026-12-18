@@ -33,6 +33,41 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) (string,
 	return ExecRunner{}.RunWithInput(ctx, nil, name, args...)
 }
 
+// RawRunner is implemented by runners that can return command output without
+// whitespace normalization. Structured parsers (for example nmcli --terse)
+// must keep line boundaries and empty fields, so they use RunRawOutput.
+type RawRunner interface {
+	RunRaw(ctx context.Context, name string, args ...string) (string, error)
+}
+
+// RunRawOutput runs a command and returns its output with line breaks and
+// inner spacing preserved. Runners without raw support fall back to Run.
+func RunRawOutput(ctx context.Context, r Runner, name string, args ...string) (string, error) {
+	if raw, ok := r.(RawRunner); ok {
+		return raw.RunRaw(ctx, name, args...)
+	}
+	return r.Run(ctx, name, args...)
+}
+
+// RunRaw runs a command and returns its combined output as-is (trimmed only at
+// the outer edges). Error messages carry a short one-line summary.
+func (ExecRunner) RunRaw(ctx context.Context, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		summary := strings.Join(strings.Fields(text), " ")
+		if len(summary) > 600 {
+			summary = summary[:597] + "..."
+		}
+		if summary != "" {
+			return text, fmt.Errorf("%s failed: %w: %s", name, err, summary)
+		}
+		return text, fmt.Errorf("%s failed: %w", name, err)
+	}
+	return text, nil
+}
+
 // RunWithInput runs a command with data on standard input. Use this for
 // secrets such as chpasswd input; secrets never belong in argv.
 func (ExecRunner) RunWithInput(ctx context.Context, input []byte, name string, args ...string) (string, error) {

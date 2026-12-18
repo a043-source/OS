@@ -151,7 +151,7 @@ func splitTerse(line string) []string {
 func (s *Service) Interfaces(ctx context.Context) ([]Interface, error) {
 	cctx, cancel := s.context(ctx, 20*time.Second)
 	defer cancel()
-	out, err := s.Runner.Run(cctx, "nmcli", "--terse", "--fields", "DEVICE,TYPE,STATE,CONNECTION", "device", "status")
+	out, err := sysrun.RunRawOutput(cctx, s.Runner, "nmcli", "--terse", "--fields", "DEVICE,TYPE,STATE,CONNECTION", "device", "status")
 	if err != nil {
 		return nil, fmt.Errorf("NetworkManager is not available: %w", err)
 	}
@@ -175,7 +175,7 @@ func (s *Service) Interfaces(ctx context.Context) ([]Interface, error) {
 			continue
 		}
 		iface := Interface{Device: device, Type: normalized, State: state, Connection: connection}
-		detailOut, detailErr := s.Runner.Run(cctx, "nmcli", "--terse", "--fields", "IP4.ADDRESS,IP4.GATEWAY", "device", "show", device)
+		detailOut, detailErr := sysrun.RunRawOutput(cctx, s.Runner, "nmcli", "--terse", "--fields", "IP4.ADDRESS,IP4.GATEWAY", "device", "show", device)
 		if detailErr == nil {
 			for _, dline := range strings.Split(detailOut, "\n") {
 				parts := splitTerse(dline)
@@ -349,7 +349,7 @@ func (s *Service) ScanWifi(ctx context.Context, device string) ([]WifiNetwork, e
 	// Unblock a soft-disabled radio before scanning. A hard block or missing
 	// radio makes this fail; the scan below then reports the real error.
 	_, _ = s.Runner.Run(cctx, "nmcli", "radio", "wifi", "on")
-	out, err := s.Runner.Run(cctx, "nmcli", "--wait", "20", "--terse", "--fields", "SSID,SIGNAL,SECURITY", "device", "wifi", "list", "ifname", device, "--rescan", "yes")
+	out, err := sysrun.RunRawOutput(cctx, s.Runner, "nmcli", "--wait", "20", "--terse", "--fields", "SSID,SIGNAL,SECURITY", "device", "wifi", "list", "ifname", device, "--rescan", "yes")
 	if err != nil {
 		return nil, fmt.Errorf("Wi-Fi scan failed: %w", err)
 	}
