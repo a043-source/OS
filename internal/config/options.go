@@ -10,7 +10,11 @@ const (
 var Languages = []string{LanguageEnglish, LanguageGerman}
 
 // Themes lists the delivered interface themes (assets/themes/<name>.json).
-var Themes = []string{"dark", "amber", "light", "contrast"}
+// Both themes are black and white; the accent color is chosen separately.
+var Themes = []string{"dark", "light"}
+
+// Accents lists the accent colors that can be combined with either theme.
+var Accents = []string{"white", "amber", "orange", "red", "green", "blue", "purple"}
 
 // LogLevels lists accepted application log levels.
 var LogLevels = []string{"debug", "info", "warn", "error"}

@@ -94,6 +94,9 @@ func Validate(c *Config) error {
 	if !contains(Themes, c.Interface.Theme) {
 		v.add("interface.theme", "must be one of %s", strings.Join(Themes, ", "))
 	}
+	if !contains(Accents, c.Interface.Accent) {
+		v.add("interface.accent", "must be one of %s", strings.Join(Accents, ", "))
+	}
 	if c.Interface.RefreshIntervalSeconds < 1 || c.Interface.RefreshIntervalSeconds > 10 {
 		v.add("interface.refresh_interval_seconds", "must be between 1 and 10 seconds")
 	}

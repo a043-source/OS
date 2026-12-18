@@ -19,7 +19,8 @@ Implemented and used by the interface:
 - Central JSON configuration in `/etc/oldpc2cloud/settings.json` with schema
   validation, defaults, migrations, unknown-field preservation, atomic writes
   and recovery of invalid files.
-- Main TUI with localized English/German interface, dark default theme, live
+- Main TUI with localized English/German interface, black-and-white design
+  with a selectable accent color (black or white background), live
   system statistics, filesystem list, network management and restart/shutdown
   confirmation.
 - Real host actions: hostname, timezone, console keyboard layout, SSH service,
@@ -178,8 +179,10 @@ is in `internal/config/types.go`, `internal/config/defaults.go` and
 - `boot`: `show_logo`, `startup_delay` (0–10 seconds), `start_on_boot`.
 - `sound`: `enabled`, and `startup.enabled`, `startup.file`, `startup.volume`
   (0–100).
-- `interface`: `theme` (`dark`, `amber`, `light`, `contrast`), `animations`,
-  `show_clock`, `show_system_stats`, `refresh_interval_seconds` (1–10).
+- `interface`: `theme` (`dark` = black background, `light` = white background),
+  `accent` (`white`, `amber`, `orange`, `red`, `green`, `blue`, `purple`; the
+  interface itself is always black and white), `animations`, `show_clock`,
+  `show_system_stats`, `refresh_interval_seconds` (1–10).
 - `network`: `dhcp`, `wifi_enabled`, `ethernet_enabled`,
   `connectivity_check_url`, `dns` list.
 - `storage`: warning/critical thresholds (1–99, warning below critical) and
@@ -500,9 +503,8 @@ Option B or to Option 1 (Docker Desktop).
 3. Inside the VM, install `git` and copy the project into `/root/oldpc2cloud`
    (shared folder, `scp`, or Git). Keep it off a Windows shared mount if
    possible.
-4. As root, run `chmod +x build-iso.sh scripts/test-vm.sh` and
-   `chmod +x build/live-build/hooks/live/0100-oldpc2cloud.hook.chroot`. Then
-   run `./build-iso.sh --install-deps`.
+4. As root, run `chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/*.hook.chroot`.
+   Then run `./build-iso.sh --install-deps`.
 5. Copy `dist/oldpc2cloud.iso` and `dist/oldpc2cloud.iso.sha256` back to
    Windows.
 
@@ -518,9 +520,15 @@ in a virtual machine instead:
 2. Attach `oldpc2cloud.iso` as the CD/DVD image and boot from it.
 3. Use a wired virtual network adapter (NAT is enough for the connectivity
    check). Wi-Fi hardware is not emulated.
-4. For a UEFI test, enable EFI firmware in the VM settings. Disable Secure Boot
+4. To use a real USB Wi-Fi stick inside VirtualBox, open the VM Settings, then
+   USB, enable the USB controller (USB 2.0 is enough for most sticks) and add
+   the stick with the small USB plug button. While the VM runs, the stick is
+   also listed under Devices, USB. While it is attached to the VM, Windows
+   cannot use it. The image includes common Wi-Fi firmware and an rtw88 driver
+   for RTL8812AU/RTL8821AU sticks (for example the TP-Link Archer T2U Plus).
+5. For a UEFI test, enable EFI firmware in the VM settings. Disable Secure Boot
    if the VM does not boot the unsigned prototype image.
-5. Repeat with legacy BIOS firmware to test both boot modes.
+6. Repeat with legacy BIOS firmware to test both boot modes.
 
 The image is a live system. Each boot starts fresh first-boot onboarding and no
 changes survive a power-off.
@@ -566,9 +574,12 @@ The command boundary is `internal/sysrun.Runner`. Production uses `ExecRunner`;
   1024 MiB RAM and 2 vCPUs; the VM test script is not a performance guarantee.
 - Supports SATA HDDs/SSDs and other block devices through Linux and
   NetworkManager; Ethernet is the primary network path. Wi-Fi depends on the
-  kernel driver/firmware for the adapter (free and non-free firmware are
-  included via live-build). Hardware with no supported Wi-Fi firmware or no
-  audio device gets graceful errors, not simulated success.
+  kernel driver/firmware for the adapter. The image includes firmware-realtek,
+  firmware-mediatek, firmware-atheros, firmware-brcm80211 and firmware-iwlwifi,
+  and builds the out-of-tree rtw88 driver for RTL8812AU/RTL8821AU USB adapters
+  (the Debian 13 kernel 6.12 does not include it yet). Hardware with no
+  supported Wi-Fi driver or no audio device gets graceful errors, not simulated
+  success.
 - Console interface uses terminal colors and Unicode box drawing; it runs on
   the Linux text console (`TERM=linux`) and standard terminal emulators.
 - Podman is the intended container runtime for future modules, but it is not

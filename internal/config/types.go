@@ -54,6 +54,7 @@ type StartupSoundConfig struct {
 // InterfaceConfig controls look and refresh behavior of the TUI.
 type InterfaceConfig struct {
 	Theme                  string `json:"theme"`
+	Accent                 string `json:"accent"`
 	Animations             bool   `json:"animations"`
 	ShowClock              bool   `json:"show_clock"`
 	ShowSystemStats        bool   `json:"show_system_stats"`

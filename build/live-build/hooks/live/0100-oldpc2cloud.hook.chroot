@@ -96,6 +96,13 @@ rm -f /etc/systemd/system/multi-user.target.wants/ssh.service \
 	/etc/systemd/system/ssh.service.requires/* 2>/dev/null || true
 rm -f /etc/ssh/ssh_host_*
 
+# Use the larger console font from /etc/default/console-setup (Terminus 12x24)
+# so the interface is easy to read on high-resolution screens.
+if [ -f /etc/default/console-setup ]; then
+	systemctl enable console-setup.service >/dev/null 2>&1 || true
+fi
+
 say "Installed OldPC2Cloud app, settings, startup sound and $theme_count theme(s)."
 say "Enabled oldpc2cloud.service and oldpc2cloud-ssh-hostkeys.service."
 say "Masked gettys, autovt, live-config and Ctrl+Alt+Del reboot; SSH is disabled by default."
+say "Enabled console-setup.service for the larger console font."

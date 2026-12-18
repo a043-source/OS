@@ -45,6 +45,21 @@ openssh-server
 pciutils
 usbutils
 
-# Free firmware; non-free firmware packages are added by live-build's
-# firmware-chroot step because the non-free-firmware archive area is enabled.
+# Firmware for common Wi-Fi adapters (the non-free-firmware archive area is
+# enabled in build-iso.sh).
 firmware-linux-free
+firmware-realtek
+firmware-mediatek
+firmware-atheros
+firmware-brcm80211
+firmware-iwlwifi
+
+# Build-only packages: 0200-oldpc2cloud-wifi.hook.chroot builds the rtw88
+# driver for RTL8812AU/RTL8821AU USB adapters (newer than the 6.12 kernel) and
+# removes these packages again before the image is finished.
+build-essential
+linux-headers-amd64
+git
+bc
+libssl-dev
+zstd

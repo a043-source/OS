@@ -69,7 +69,7 @@ func (a *App) loadAndPrepare() bool {
 	}
 	a.env.applyRuntimeConfig(cfg)
 	a.cfg = cfg
-	a.styles = newStyles(cfg.Interface.Theme)
+	a.styles = newStyles(cfg.Interface.Theme, cfg.Interface.Accent)
 	if state.Completed {
 		a.ob = nil
 		a.main = newMainModel(a.env, cfg)
@@ -90,7 +90,7 @@ func (a *App) setError(kind string, err error) {
 	a.errFocus = 0
 	a.errNote = ""
 	a.phase = phaseError
-	a.styles = newStyles("dark")
+	a.styles = newStyles("dark", "white")
 	a.ob = nil
 	a.main = nil
 }
@@ -145,7 +145,7 @@ func (a *App) splashTickCmd() tea.Cmd {
 func (a *App) enterMain(cfg *config.Config, state *onboarding.State) {
 	a.env.applyRuntimeConfig(cfg)
 	a.cfg = cfg
-	a.styles = newStyles(cfg.Interface.Theme)
+	a.styles = newStyles(cfg.Interface.Theme, cfg.Interface.Accent)
 	a.ob = nil
 	a.main = newMainModel(a.env, cfg)
 	a.phase = phaseMain
@@ -322,7 +322,7 @@ func (a *App) View() string {
 func (a *App) viewSplash(w, h int) string {
 	s := a.styles
 	if a.cfg == nil {
-		s = newStyles("dark")
+		s = newStyles("dark", "white")
 	}
 	lang := i18n.English
 	if a.cfg != nil {

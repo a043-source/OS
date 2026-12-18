@@ -213,12 +213,18 @@ func allSettingCategories() []settingCategory {
 		{
 			key: "appearance", labelEn: "Appearance", labelDe: "Darstellung",
 			fields: []settingDef{
-				selectDef("interface.theme", "Theme", "Design",
-					"Color palette of the interface. Applied immediately after saving.",
-					"Farbpalette der Oberfläche. Wird nach dem Speichern sofort angewendet.",
+				selectDef("interface.theme", "Background", "Hintergrund",
+					"Black or white background. The interface is always black and white plus the accent color. Applied immediately after saving.",
+					"Schwarzer oder weißer Hintergrund. Die Oberfläche ist immer schwarz-weiß plus Akzentfarbe. Wird nach dem Speichern sofort angewendet.",
 					func(c *config.Config) string { return c.Interface.Theme },
 					func(c *config.Config, v string) { c.Interface.Theme = v },
 					themeOptions),
+				selectDef("interface.accent", "Accent color", "Akzentfarbe",
+					"The one color used for selected rows, titles and markers. 'White' keeps the interface purely black and white. Applied immediately after saving.",
+					"Die eine Farbe für ausgewählte Zeilen, Titel und Markierungen. 'Weiß' hält die Oberfläche rein schwarz-weiß. Wird nach dem Speichern sofort angewendet.",
+					func(c *config.Config) string { return c.Interface.Accent },
+					func(c *config.Config, v string) { c.Interface.Accent = v },
+					accentOptions),
 				toggleDef("interface.animations", "Animations", "Animationen",
 					"Pulsing header marker, loading spinners and the startup animation.",
 					"Pulsierender Punkt in der Kopfzeile, Ladeanimationen und Startanimation.",
@@ -486,9 +492,19 @@ func timezoneOptions(cfg *config.Config) []settingOption {
 
 func themeOptions(*config.Config) []settingOption {
 	return []settingOption{
-		{value: "dark", labelEn: "Dark (default)", labelDe: "Dunkel (Standard)"},
+		{value: "dark", labelEn: "Black background (default)", labelDe: "Schwarzer Hintergrund (Standard)"},
+		{value: "light", labelEn: "White background", labelDe: "Weißer Hintergrund"},
+	}
+}
+
+func accentOptions(*config.Config) []settingOption {
+	return []settingOption{
+		{value: "white", labelEn: "White (black and white only)", labelDe: "Weiß (nur schwarz-weiß)"},
 		{value: "amber", labelEn: "Amber", labelDe: "Bernstein"},
-		{value: "light", labelEn: "Light", labelDe: "Hell"},
-		{value: "contrast", labelEn: "High contrast", labelDe: "Hoher Kontrast"},
+		{value: "orange", labelEn: "Orange", labelDe: "Orange"},
+		{value: "red", labelEn: "Red", labelDe: "Rot"},
+		{value: "green", labelEn: "Green", labelDe: "Grün"},
+		{value: "blue", labelEn: "Blue", labelDe: "Blau"},
+		{value: "purple", labelEn: "Purple", labelDe: "Violett"},
 	}
 }

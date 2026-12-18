@@ -202,7 +202,7 @@ func TestSettingsEditSaveDiscardAndReadOnly(t *testing.T) {
 	mustContain(t, german, "Einstellungen gespeichert", "settings message (German)")
 	mustContain(t, german, "Allgemein", "localized settings field view")
 
-	// Appearance -> Theme -> Amber -> save; runtime styles update.
+	// Appearance -> Background -> White -> Accent -> Amber -> save; runtime styles update.
 	pressKeys(m, tea.KeyEsc) // categories
 	if m.set.mode != setModeCategories {
 		t.Fatalf("Esc from clean fields should return to categories, mode=%v", m.set.mode)
@@ -211,17 +211,25 @@ func TestSettingsEditSaveDiscardAndReadOnly(t *testing.T) {
 	if m.set.catIdx != 1 || m.set.mode != setModeFields {
 		t.Fatalf("category=%d mode=%v, want Appearance fields", m.set.catIdx, m.set.mode)
 	}
-	pressKeys(m, tea.KeyEnter) // Theme select
+	pressKeys(m, tea.KeyEnter) // Background select
 	if m.set.overlay != setOverlaySelect {
 		t.Fatalf("theme overlay = %v", m.set.overlay)
 	}
-	pressKeys(m, tea.KeyDown, tea.KeyEnter) // amber
-	if m.set.draft.Interface.Theme != "amber" || !m.set.dirty {
+	pressKeys(m, tea.KeyDown, tea.KeyEnter) // white background
+	if m.set.draft.Interface.Theme != "light" || !m.set.dirty {
 		t.Fatalf("draft theme = %q dirty=%v", m.set.draft.Interface.Theme, m.set.dirty)
 	}
+	pressKeys(m, tea.KeyDown, tea.KeyEnter) // Accent color select
+	if m.set.overlay != setOverlaySelect {
+		t.Fatalf("accent overlay = %v", m.set.overlay)
+	}
+	pressKeys(m, tea.KeyDown, tea.KeyEnter) // amber
+	if m.set.draft.Interface.Accent != "amber" {
+		t.Fatalf("draft accent = %q", m.set.draft.Interface.Accent)
+	}
 	pressKeys(m, tea.KeyEnd)
-	if m.set.fieldIdx != 5 {
-		t.Fatalf("Appearance fieldIdx = %d, want Save row 5", m.set.fieldIdx)
+	if m.set.fieldIdx != 6 {
+		t.Fatalf("Appearance fieldIdx = %d, want Save row 6", m.set.fieldIdx)
 	}
 	cmd = pressKeys(m, tea.KeyEnter)
 	if cmd == nil {
@@ -231,10 +239,13 @@ func TestSettingsEditSaveDiscardAndReadOnly(t *testing.T) {
 	if m.set.msgLevel != 1 || m.set.applying {
 		t.Fatalf("theme save result: level=%d applying=%v msg=%q", m.set.msgLevel, m.set.applying, m.set.message)
 	}
-	if m.cfg.Interface.Theme != "amber" {
-		t.Fatalf("runtime theme = %q", m.cfg.Interface.Theme)
+	if m.cfg.Interface.Theme != "light" || m.cfg.Interface.Accent != "amber" {
+		t.Fatalf("runtime theme = %q accent = %q", m.cfg.Interface.Theme, m.cfg.Interface.Accent)
 	}
-	if saved, err := config.Load(p.ConfigFile()); err != nil || saved.Interface.Theme != "amber" || saved.System.Language != config.LanguageGerman {
+	if m.styles.T.Accent != "#D99A2B" || m.styles.T.Background != "#FFFFFF" {
+		t.Fatalf("runtime styles were not updated: accent=%q bg=%q", m.styles.T.Accent, m.styles.T.Background)
+	}
+	if saved, err := config.Load(p.ConfigFile()); err != nil || saved.Interface.Theme != "light" || saved.Interface.Accent != "amber" || saved.System.Language != config.LanguageGerman {
 		t.Fatalf("saved theme config = %+v err=%v", saved, err)
 	}
 

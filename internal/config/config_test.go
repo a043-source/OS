@@ -68,6 +68,7 @@ func TestValidateReportsEveryInvalidField(t *testing.T) {
 		{"volume too high", "sound.startup.volume", func(c *Config) { c.Sound.Startup.Volume = 101 }},
 		{"volume negative", "sound.startup.volume", func(c *Config) { c.Sound.Startup.Volume = -1 }},
 		{"unknown theme", "interface.theme", func(c *Config) { c.Interface.Theme = "neon" }},
+		{"unknown accent", "interface.accent", func(c *Config) { c.Interface.Accent = "neon" }},
 		{"refresh low", "interface.refresh_interval_seconds", func(c *Config) { c.Interface.RefreshIntervalSeconds = 0 }},
 		{"refresh high", "interface.refresh_interval_seconds", func(c *Config) { c.Interface.RefreshIntervalSeconds = 11 }},
 		{"bad check url", "network.connectivity_check_url", func(c *Config) { c.Network.ConnectivityCheckURL = "ftp://example.com" }},
@@ -340,7 +341,8 @@ func TestMigrationV0ToV2AndUnknownPreservation(t *testing.T) {
 	if cfg.System.Hostname != "legacy-box" || cfg.System.Language != "de-DE" {
 		t.Errorf("legacy system fields not migrated: %+v", cfg.System)
 	}
-	if cfg.Interface.Theme != "amber" || cfg.Interface.ShowSystemStats {
+	// The removed neon theme "amber" is mapped to the black-and-white theme.
+	if cfg.Interface.Theme != "dark" || cfg.Interface.Accent != "white" || cfg.Interface.ShowSystemStats {
 		t.Errorf("legacy interface fields not migrated: %+v", cfg.Interface)
 	}
 	if !cfg.Sound.Enabled || cfg.Sound.Startup.Enabled || cfg.Sound.Startup.File != "/opt/startup.wav" || cfg.Sound.Startup.Volume != 40 {

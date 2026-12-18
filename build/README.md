@@ -93,12 +93,21 @@ sudo ./build-iso.sh --release bookworm \
 4. Copy templates from `build/live-build/` into the live-build config:
    - `package-lists/oldpc2cloud.list.chroot`: runtime packages (NetworkManager,
      wpasupplicant, iw, rfkill, ALSA utilities, console tools, OpenSSH server,
-     sudo, storage tools, hardware tools, free firmware; non-free firmware is
-     added by live-build's firmware step).
+     sudo, storage tools, hardware tools), free firmware plus firmware-realtek,
+     firmware-mediatek, firmware-atheros, firmware-brcm80211 and
+     firmware-iwlwifi, and build-only driver build tools (removed again by the
+     Wi-Fi hook).
    - `hooks/live/0100-oldpc2cloud.hook.chroot`: verifies the staged files,
      enables the OldPC2Cloud units, masks gettys/autovt/live-config, disables
-     SSH and removes build-time SSH host keys.
+     SSH, removes build-time SSH host keys and enables console-setup.
+   - `hooks/live/0200-oldpc2cloud-wifi.hook.chroot`: builds the out-of-tree
+     rtw88 driver from lwfinger/rtw88 for RTL8812AU/RTL8821AU USB adapters
+     (newer than the Debian 13 kernel 6.12 driver), installs its firmware and
+     removes the build-only packages again. If the download or compile fails,
+     it prints a warning and the build continues with the in-kernel drivers.
    - `includes.chroot/etc/default/keyboard`: US default; onboarding changes it.
+   - `includes.chroot/etc/default/console-setup`: Terminus 12x24 console font,
+     so the interface is larger on high-resolution screens.
 5. Stage files in `config/includes.chroot/`:
 
    | In the live image | Source |
@@ -129,6 +138,8 @@ boot=live quiet loglevel=3 console=tty1 live-config.nocomponents noautologin
   console on tty1. No serial console or debug shell is configured.
 - `live-config.nocomponents noautologin` prevents Debian's live-config from
   creating a default live user or a tty autologin.
+- `console-setup.service` applies the Terminus 12x24 console font before
+  OldPC2Cloud starts.
 - The chroot hook masks `getty@tty1` through `getty@tty6`, `autovt@.service`,
   `serial-getty@ttyS0.service`, `live-config.service` and
   `ctrl-alt-del.target`, removes stale getty wants, and sets `NAutoVTs=0` in

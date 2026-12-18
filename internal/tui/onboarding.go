@@ -134,7 +134,7 @@ func newOnboardingModel(env Env, cfg *config.Config, state *onboarding.State) *O
 		env:    env,
 		cfg:    cfg,
 		state:  state,
-		styles: newStyles(cfg.Interface.Theme),
+		styles: newStyles(cfg.Interface.Theme, cfg.Interface.Accent),
 		width:  100,
 		height: 30,
 	}

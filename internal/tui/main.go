@@ -124,7 +124,7 @@ func newMainModel(env Env, cfg *config.Config) *MainModel {
 	m := &MainModel{
 		env:           env,
 		cfg:           cfg,
-		styles:        newStyles(cfg.Interface.Theme),
+		styles:        newStyles(cfg.Interface.Theme, cfg.Interface.Accent),
 		width:         100,
 		height:        30,
 		now:           time.Now(),

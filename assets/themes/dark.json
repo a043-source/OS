@@ -1,15 +1,15 @@
 {
   "name": "dark",
-  "background": "#0B1220",
-  "surface": "#111A2B",
-  "elevated": "#17233A",
-  "border": "#2A3B58",
-  "text": "#E6EDF7",
-  "muted": "#8FA1BA",
-  "accent": "#2DD4BF",
-  "accent_text": "#042F2E",
-  "accent_soft": "#123F3C",
-  "success": "#4ADE80",
-  "warning": "#FBBF24",
-  "danger": "#F87171"
+  "background": "#000000",
+  "surface": "#0A0A0A",
+  "elevated": "#1F1F1F",
+  "border": "#5C5C5C",
+  "text": "#FFFFFF",
+  "muted": "#A6A6A6",
+  "accent": "#FFFFFF",
+  "accent_text": "#000000",
+  "accent_soft": "#2B2B2B",
+  "success": "#FFFFFF",
+  "warning": "#FFFFFF",
+  "danger": "#FFFFFF"
 }

@@ -1,0 +1,9 @@
+# Larger console font so the OldPC2Cloud interface is easy to read on a
+# high-resolution framebuffer console. Terminus 12x24 is shipped with
+# console-setup-linux and is 1.5 times larger than the 8x16 default.
+ACTIVE_CONSOLES="/dev/tty[1-6]"
+CHARMAP="UTF-8"
+CODESET="guess"
+FONTFACE="Terminus"
+FONTSIZE="12x24"
+VIDEOMODE=""

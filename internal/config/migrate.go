@@ -60,6 +60,13 @@ func migrate(raw map[string]any) (map[string]any, error) {
 	if version != CurrentVersion {
 		return nil, fmt.Errorf("no migration path from configuration version %d", version)
 	}
+	// Older configurations may use removed neon themes. Map them to the
+	// black-and-white dark theme; the accent color keeps its default.
+	if iface, ok := raw["interface"].(map[string]any); ok {
+		if theme, ok := iface["theme"].(string); ok && (theme == "amber" || theme == "contrast") {
+			iface["theme"] = "dark"
+		}
+	}
 	raw["config_version"] = json.Number(strconv.Itoa(CurrentVersion))
 	return raw, nil
 }

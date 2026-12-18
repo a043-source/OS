@@ -326,7 +326,9 @@ run_checks() {
 		systemd/oldpc2cloud.tmpfiles.conf \
 		build/live-build/package-lists/oldpc2cloud.list.chroot \
 		build/live-build/hooks/live/0100-oldpc2cloud.hook.chroot \
-		build/live-build/includes.chroot/etc/default/keyboard; do
+		build/live-build/hooks/live/0200-oldpc2cloud-wifi.hook.chroot \
+		build/live-build/includes.chroot/etc/default/keyboard \
+		build/live-build/includes.chroot/etc/default/console-setup; do
 		if [[ ! -e "$REPO_ROOT/$rel" ]]; then
 			missing_inputs+=("$rel")
 		fi
@@ -555,9 +557,11 @@ prepare_live_config() {
 
 	# Copy static live-build templates (package list, hook, default keyboard file).
 	cp -a -- "$TEMPLATE_DIR/." "$WORK_DIR/config/"
-	local hook_file="$WORK_DIR/config/hooks/live/0100-oldpc2cloud.hook.chroot"
-	[[ -f "$hook_file" ]] || die "live-build hook missing from templates: $hook_file"
-	chmod 0755 "$hook_file"
+	local hook_file
+	for hook_file in "$WORK_DIR"/config/hooks/live/*.hook.chroot; do
+		[[ -f "$hook_file" ]] || die "live-build hook missing from templates: $hook_file"
+		chmod 0755 "$hook_file"
+	done
 
 	# Optional extra packages (validated earlier).
 	if [[ -n "$EXTRA_PACKAGES" ]]; then
@@ -599,7 +603,7 @@ prepare_live_config() {
 	[[ -s "$inc/etc/oldpc2cloud/settings.json" ]] || die "staged settings.json missing"
 	[[ -s "$inc/usr/share/oldpc2cloud/sounds/startup.wav" ]] || die "staged startup.wav missing"
 
-	log "live-build config prepared in $WORK_DIR (packages, app, assets, $theme_count theme(s), systemd units, hook)"
+	log "live-build config prepared in $WORK_DIR (packages, app, assets, $theme_count theme(s), systemd units, hooks)"
 }
 
 run_lb_build() {

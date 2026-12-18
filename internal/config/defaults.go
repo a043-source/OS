@@ -26,6 +26,7 @@ func Default() *Config {
 		},
 		Interface: InterfaceConfig{
 			Theme:                  "dark",
+			Accent:                 "white",
 			Animations:             true,
 			ShowClock:              true,
 			ShowSystemStats:        true,

@@ -192,7 +192,7 @@ func (m *MainModel) startSaveSettings() tea.Cmd {
 	}
 	// Apply everything the interface owns immediately.
 	m.cfg = newCfg
-	m.styles = newStyles(newCfg.Interface.Theme)
+	m.styles = newStyles(newCfg.Interface.Theme, newCfg.Interface.Accent)
 	m.loc = loadLocation(newCfg.System.Timezone)
 	m.env.applyRuntimeConfig(newCfg)
 	m.set.draft = newCfg.Clone()
@@ -200,7 +200,7 @@ func (m *MainModel) startSaveSettings() tea.Cmd {
 	m.set.message = ""
 	m.set.msgLevel = 0
 	m.set.applying = true
-	m.env.logger().Info("settings saved", "theme", newCfg.Interface.Theme, "language", newCfg.System.Language, "hostname", newCfg.System.Hostname)
+	m.env.logger().Info("settings saved", "theme", newCfg.Interface.Theme, "accent", newCfg.Interface.Accent, "language", newCfg.System.Language, "hostname", newCfg.System.Hostname)
 	env := m.env
 	return func() tea.Msg {
 		ctx := context.Background()

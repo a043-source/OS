@@ -355,7 +355,7 @@ func (m *MainModel) renderSystemInfo(w, h int, preview bool, lang string) string
 	add(i18n.T(lang, "Boot time", "Startzeit"), value(bootTime))
 	add(i18n.T(lang, "Timezone", "Zeitzone"), m.cfg.System.Timezone)
 	add(i18n.T(lang, "Language", "Sprache"), m.cfg.System.Language)
-	add(i18n.T(lang, "Theme", "Design"), m.cfg.Interface.Theme)
+	add(i18n.T(lang, "Theme", "Design"), m.cfg.Interface.Theme+"  ("+i18n.T(lang, "accent", "Akzent")+": "+m.cfg.Interface.Accent+")")
 	add(i18n.T(lang, "Keyboard layout", "Tastaturlayout"), m.cfg.System.KeyboardLayout)
 	add(i18n.T(lang, "Network", "Netzwerk"), m.networkStatusSummary(lang))
 	add(i18n.T(lang, "Installed modules", "Installierte Module"), fmt.Sprintf("%d", len(m.modules)))

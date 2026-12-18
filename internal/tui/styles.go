@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -30,14 +31,84 @@ type Theme struct {
 
 func defaultTheme() Theme {
 	return Theme{
-		Name: "dark", Background: "#0B1220", Surface: "#111A2B", Elevated: "#17233A",
-		Border: "#2A3B58", Text: "#E6EDF7", Muted: "#8FA1BA", Accent: "#2DD4BF",
-		AccentText: "#042F2E", AccentSoft: "#123F3C", Success: "#4ADE80",
-		Warning: "#FBBF24", Danger: "#F87171",
+		Name: "dark", Background: "#000000", Surface: "#0A0A0A", Elevated: "#1F1F1F",
+		Border: "#5C5C5C", Text: "#FFFFFF", Muted: "#A6A6A6", Accent: "#FFFFFF",
+		AccentText: "#000000", AccentSoft: "#2B2B2B", Success: "#FFFFFF",
+		Warning: "#FFFFFF", Danger: "#FFFFFF",
 	}
 }
 
-func loadTheme(name string) Theme {
+// accentPalette maps the selectable accent names to normal, non-neon colors.
+// The names match config.Accents.
+var accentPalette = map[string]string{
+	"white":  "#FFFFFF",
+	"amber":  "#D99A2B",
+	"orange": "#D97706",
+	"red":    "#DC2626",
+	"green":  "#2E9E4F",
+	"blue":   "#2563EB",
+	"purple": "#7C3AED",
+}
+
+func parseHex(hex string) (int, int, int, bool) {
+	hex = strings.TrimPrefix(strings.TrimSpace(hex), "#")
+	if len(hex) != 6 {
+		return 0, 0, 0, false
+	}
+	v, err := strconv.ParseUint(hex, 16, 32)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return int(v >> 16 & 0xff), int(v >> 8 & 0xff), int(v & 0xff), true
+}
+
+// hexLuminance returns a 0-255 brightness value for a #RRGGBB color.
+func hexLuminance(hex string) float64 {
+	r, g, b, ok := parseHex(hex)
+	if !ok {
+		return 0
+	}
+	return 0.299*float64(r) + 0.587*float64(g) + 0.114*float64(b)
+}
+
+func contrastText(hex string) string {
+	if hexLuminance(hex) > 105 {
+		return "#000000"
+	}
+	return "#FFFFFF"
+}
+
+// mixHex blends accent over base. ratio is the share of accent (0-1).
+func mixHex(accent, base string, ratio float64) string {
+	ar, ag, ab, ok := parseHex(accent)
+	br, bg, bb, ok2 := parseHex(base)
+	if !ok || !ok2 {
+		return base
+	}
+	mix := func(a, b int) int { return int(float64(a)*ratio + float64(b)*(1-ratio) + 0.5) }
+	return fmt.Sprintf("#%02X%02X%02X", mix(ar, br), mix(ag, bg), mix(ab, bb))
+}
+
+// applyThemeAccent replaces the theme accent placeholders with the selected
+// accent color. The base palette stays black and white.
+func applyThemeAccent(t *Theme, accent string) {
+	hex, ok := accentPalette[accent]
+	if !ok {
+		hex = accentPalette["white"]
+	}
+	// On the white background theme "white" is drawn as black so it stays visible.
+	if hexLuminance(t.Background) > 0.5 && hex == "#FFFFFF" {
+		hex = "#000000"
+	}
+	t.Accent = hex
+	t.AccentText = contrastText(hex)
+	t.AccentSoft = mixHex(hex, t.Background, 0.22)
+	t.Success = t.Text
+	t.Warning = hex
+	t.Danger = hex
+}
+
+func loadTheme(name, accent string) Theme {
 	t := defaultTheme()
 	if data, err := assets.ThemeJSON(name); err == nil {
 		var parsed Theme
@@ -46,12 +117,14 @@ func loadTheme(name string) Theme {
 				parsed.Name = name
 			}
 			applyThemeDefaults(&parsed, t)
+			applyThemeAccent(&parsed, accent)
 			return parsed
 		}
 	}
 	if name != "" && name != "dark" {
-		return loadTheme("dark")
+		return loadTheme("dark", accent)
 	}
+	applyThemeAccent(&t, accent)
 	return t
 }
 
@@ -90,8 +163,8 @@ type Styles struct {
 	T Theme
 }
 
-func newStyles(themeName string) Styles {
-	return Styles{T: loadTheme(themeName)}
+func newStyles(themeName, accentName string) Styles {
+	return Styles{T: loadTheme(themeName, accentName)}
 }
 
 func color(hex string) lipgloss.Color { return lipgloss.Color(hex) }

@@ -22,6 +22,7 @@
   },
   "interface": {
     "theme": "dark",
+    "accent": "white",
     "animations": true,
     "show_clock": true,
     "show_system_stats": true,

@@ -70,18 +70,38 @@ func (m *OnboardingModel) View(w, h int) string {
 	if m.overlay == overlayTimezone {
 		body = m.viewTimezoneOverlay(w, bodyH, lang)
 	} else {
+		// Use the width of the screen. The card is wide and compact and sits
+		// centered on the screen, so it does not look like a narrow portrait
+		// column on a widescreen console.
 		cardW := w - 4
-		if cardW > 86 {
-			cardW = 86
+		if cardW > 110 {
+			cardW = 110
 		}
 		if cardW < 10 {
 			cardW = w
 		}
+		cardH := bodyH
+		if cardH > 27 {
+			cardH = 27
+		}
 		innerW := cardW - 2
-		innerH := bodyH - 2
+		innerH := cardH - 2
 		content := m.bodyForStep(innerW, innerH, lang)
-		card := s.panel(m.stepTitle(lang), content, cardW, bodyH)
-		body = centerBlock(card, w, s)
+		card := s.panel(m.stepTitle(lang), content, cardW, cardH)
+		cardLines := strings.Split(centerBlock(card, w, s), "\n")
+		top := (bodyH - cardH) / 2
+		if top < 0 {
+			top = 0
+		}
+		full := make([]string, 0, bodyH)
+		for i := 0; i < top; i++ {
+			full = append(full, s.screenLine("", w))
+		}
+		full = append(full, cardLines...)
+		for len(full) < bodyH {
+			full = append(full, s.screenLine("", w))
+		}
+		body = strings.Join(full[:bodyH], "\n")
 	}
 
 	lines := []string{header, s.bgSpace(w)}
