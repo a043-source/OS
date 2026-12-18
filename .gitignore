@@ -1,0 +1,13 @@
+# OldPC2Cloud build artifacts
+/build/oldpc2cloud
+/build/live-work/
+/build/iso-build.log
+/build/tmp/
+/dist/oldpc2cloud.iso
+/dist/oldpc2cloud.iso.sha256
+/dist/.oldpc2cloud.iso*.tmp.*
+
+# Local test state and logs
+/tmp/
+*.test
+coverage.out

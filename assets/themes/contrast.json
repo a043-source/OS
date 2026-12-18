@@ -1,0 +1,15 @@
+{
+  "name": "contrast",
+  "background": "#000000",
+  "surface": "#000000",
+  "elevated": "#101010",
+  "border": "#FFFFFF",
+  "text": "#FFFFFF",
+  "muted": "#E0E0E0",
+  "accent": "#00FFFF",
+  "accent_text": "#000000",
+  "accent_soft": "#003B3B",
+  "success": "#00FF00",
+  "warning": "#FFFF00",
+  "danger": "#FF5555"
+}

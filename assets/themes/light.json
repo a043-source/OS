@@ -1,0 +1,15 @@
+{
+  "name": "light",
+  "background": "#F4F6FA",
+  "surface": "#FFFFFF",
+  "elevated": "#EEF2F7",
+  "border": "#CBD5E1",
+  "text": "#0F172A",
+  "muted": "#5B6B82",
+  "accent": "#0F766E",
+  "accent_text": "#FFFFFF",
+  "accent_soft": "#CCFBF1",
+  "success": "#15803D",
+  "warning": "#B45309",
+  "danger": "#B91C1C"
+}

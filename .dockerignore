@@ -1,0 +1,10 @@
+# Keep the Docker build context small; the build runs from a copy of the source.
+.git
+build/oldpc2cloud
+build/live-work
+build/iso-build.log
+build/tmp
+dist
+tmp
+dist/oldpc2cloud.iso
+dist/oldpc2cloud.iso.sha256

@@ -1,0 +1,7 @@
+# Default console keymap for the live image.
+# OldPC2Cloud onboarding and Settings update this file at run time.
+XKBMODEL="pc105"
+XKBLAYOUT="us"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"

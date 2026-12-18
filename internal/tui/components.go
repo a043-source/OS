@@ -1,0 +1,261 @@
+package tui
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// glyphs is a compact 5-row block font for the OldPC2Cloud wordmark. Glyphs
+// use U+2588 FULL BLOCK, which is present in the Linux VGA console font.
+var logoGlyphs = map[rune][5]string{
+	'O': {"████", "█  █", "█  █", "█  █", "████"},
+	'L': {"█   ", "█   ", "█   ", "█   ", "████"},
+	'D': {"███ ", "█  █", "█  █", "█  █", "███ "},
+	'P': {"████", "█  █", "████", "█   ", "█   "},
+	'C': {" ███", "█   ", "█   ", "█   ", " ███"},
+	'2': {"████", "   █", "████", "█   ", "████"},
+	'U': {"█  █", "█  █", "█  █", "█  █", "████"},
+}
+
+// logoArt builds the block wordmark "OLDPC2 CLOUD". It returns nil when width
+// is too small for the 56-cell artwork.
+func logoArt(width int) []string {
+	words := []string{"OLDPC2", "CLOUD"}
+	const glyphW = 4
+	rows := make([]string, 5)
+	for row := 0; row < 5; row++ {
+		var b strings.Builder
+		for wi, word := range words {
+			if wi > 0 {
+				b.WriteString("   ")
+			}
+			for i, r := range word {
+				if i > 0 {
+					b.WriteString(" ")
+				}
+				g, ok := logoGlyphs[r]
+				if !ok {
+					b.WriteString("    ")
+					continue
+				}
+				b.WriteString(g[row])
+			}
+		}
+		rows[row] = b.String()
+	}
+	if width > 0 && ansi.StringWidth(rows[0]) > width {
+		return nil
+	}
+	return rows
+}
+
+// panel draws a bordered surface panel with a title embedded in the top border.
+// body may contain fewer lines than height; it is padded and clipped.
+func (s Styles) panel(title, body string, width, height int) string {
+	if width < 6 || height < 3 {
+		return s.screenLine("", width)
+	}
+	innerW := width - 2
+	innerH := height - 2
+	border := s.borderChar("─")
+	vertical := s.borderChar("│")
+	topLeft := s.borderChar("┌")
+	topRight := s.borderChar("┐")
+	bottomLeft := s.borderChar("└")
+	bottomRight := s.borderChar("┘")
+
+	plainTitle := strings.ReplaceAll(title, "\n", " ")
+	maxTitleW := innerW - 4
+	if maxTitleW < 0 {
+		maxTitleW = 0
+	}
+	plainTitle = truncate(plainTitle, maxTitleW)
+	titleW := ansi.StringWidth(plainTitle)
+	fill := innerW - 3 - titleW
+	if fill < 0 {
+		fill = 0
+	}
+	top := topLeft + border + s.accentBold().Render(" "+plainTitle+" ") + s.borderChar(strings.Repeat("─", fill)) + topRight
+	if ansi.StringWidth(top) < width {
+		top += s.borderChar(strings.Repeat("─", width-ansi.StringWidth(top)-1)) + topRight
+	}
+	lines := make([]string, 0, height)
+	lines = append(lines, top)
+	bodyLines := strings.Split(body, "\n")
+	for i := 0; i < innerH; i++ {
+		line := ""
+		if i < len(bodyLines) {
+			line = bodyLines[i]
+		}
+		lines = append(lines, vertical+s.surfaceLine(line, innerW)+vertical)
+	}
+	lines = append(lines, bottomLeft+s.borderChar(strings.Repeat("─", innerW))+bottomRight)
+	return strings.Join(lines, "\n")
+}
+
+// centeredPanel draws an already-formatted panel body centered in a
+// width x height area. Every returned line is exactly width cells wide.
+func (s Styles) centeredPanel(title, body string, width, height, preferredWidth int) string {
+	if width < 6 || height < 3 {
+		return s.screenLine("", width)
+	}
+	boxW := preferredWidth
+	if boxW <= 0 || boxW > width-4 {
+		boxW = width - 4
+	}
+	if boxW > width {
+		boxW = width
+	}
+	bodyLines := strings.Split(body, "\n")
+	// Drop trailing empty lines so dialogs stay compact.
+	for len(bodyLines) > 0 && bodyLines[len(bodyLines)-1] == "" {
+		bodyLines = bodyLines[:len(bodyLines)-1]
+	}
+	boxH := len(bodyLines) + 2
+	if boxH > height {
+		boxH = height
+	}
+	box := s.panel(title, strings.Join(bodyLines, "\n"), boxW, boxH)
+	boxLines := strings.Split(box, "\n")
+	top := (height - len(boxLines)) / 2
+	if top < 0 {
+		top = 0
+	}
+	left := (width - boxW) / 2
+	if left < 0 {
+		left = 0
+	}
+	pad := strings.Repeat(" ", left)
+	out := make([]string, 0, height)
+	for i := 0; i < height; i++ {
+		line := ""
+		if i >= top && i < top+len(boxLines) {
+			line = pad + boxLines[i-top]
+		}
+		out = append(out, s.screenLine(line, width))
+	}
+	return strings.Join(out, "\n")
+}
+
+// dialog draws an auto-height panel centered in a width x height area. Every
+// line in the result is exactly width cells wide.
+func (s Styles) dialog(title, body string, width, height int) string {
+	if width < 4 || height < 1 {
+		return ""
+	}
+	boxW := width - 8
+	if boxW > 68 {
+		boxW = 68
+	}
+	if boxW < 24 {
+		boxW = width - 2
+	}
+	innerW := boxW - 2
+	lines := wrapText(body, innerW-2)
+	boxH := len(lines) + 4 // borders + one padding row top/bottom
+	if boxH > height {
+		boxH = height
+	}
+	// Add breathing room around the text.
+	var padded []string
+	padded = append(padded, "")
+	for _, l := range lines {
+		padded = append(padded, " "+l)
+	}
+	padded = append(padded, "")
+	box := s.panel(title, strings.Join(padded, "\n"), boxW, boxH)
+	boxLines := strings.Split(box, "\n")
+	topPad := (height - len(boxLines)) / 2
+	if topPad < 0 {
+		topPad = 0
+	}
+	leftPad := (width - boxW) / 2
+	if leftPad < 0 {
+		leftPad = 0
+	}
+	var out []string
+	for i := 0; i < height; i++ {
+		line := ""
+		if i >= topPad && i < topPad+len(boxLines) {
+			line = strings.Repeat(" ", leftPad) + boxLines[i-topPad]
+		}
+		out = append(out, s.screenLine(line, width))
+	}
+	return strings.Join(out, "\n")
+}
+
+// bar renders a fixed-width usage bar with filled and empty cells.
+func (s Styles) bar(percent float64, width int, fillHex string) string {
+	if width < 1 {
+		return ""
+	}
+	if width > 60 {
+		width = 60
+	}
+	if percent < 0 {
+		percent = 0
+	}
+	if percent > 100 {
+		percent = 100
+	}
+	filled := int(percent/100*float64(width) + 0.5)
+	if filled > width {
+		filled = width
+	}
+	fill := s.surfaceBg().Foreground(color(colorOr(fillHex, s.T.Accent))).Render(strings.Repeat("█", filled))
+	rest := s.surfaceBg().Foreground(color(colorOr(s.T.Border, s.T.Border))).Render(strings.Repeat("░", width-filled))
+	return fill + rest
+}
+
+func colorOr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
+}
+
+// keyHints renders footer hints. Each hint is "key|label".
+func (s Styles) keyHints(pairs ...string) string {
+	var parts []string
+	for _, p := range pairs {
+		k, label, ok := strings.Cut(p, "|")
+		if !ok {
+			label = ""
+		}
+		if label == "" {
+			parts = append(parts, s.key(k))
+		} else {
+			parts = append(parts, s.key(k)+" "+s.muted().Render(label))
+		}
+	}
+	return strings.Join(parts, "  ")
+}
+
+// lineList renders the visible window of lines around selected and returns
+// the rendered rows together with the applied window start.
+func lineList(lines []string, selected, height int, render func(i int, line string, sel bool) string) ([]string, int) {
+	if height < 1 {
+		height = 1
+	}
+	start := windowStart(len(lines), height, selected)
+	end := start + height
+	if end > len(lines) {
+		end = len(lines)
+	}
+	out := make([]string, 0, end-start)
+	for i := start; i < end; i++ {
+		out = append(out, render(i, lines[i], i == selected))
+	}
+	return out, start
+}
+
+// spinnerFrame returns a rotating ASCII spinner frame. frame is an incrementing
+// counter; animations off can pass -1 to use the static first frame.
+func spinnerFrame(frame int) string {
+	frames := []string{"|", "/", "-", "\\"}
+	if frame < 0 {
+		return frames[0]
+	}
+	return frames[frame%len(frames)]
+}

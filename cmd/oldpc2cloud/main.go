@@ -1,0 +1,111 @@
+// Command oldpc2cloud runs the OldPC2Cloud server console.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"oldpc2cloud/internal/modules"
+	"oldpc2cloud/internal/network"
+	"oldpc2cloud/internal/paths"
+	"oldpc2cloud/internal/sound"
+	"oldpc2cloud/internal/sysrun"
+	"oldpc2cloud/internal/system"
+	"oldpc2cloud/internal/tui"
+	pcversion "oldpc2cloud/internal/version"
+)
+
+// version can be overridden with -ldflags "-X main.version=x.y.z".
+var version = pcversion.Version
+
+func main() {
+	root := flag.String("root", "/", "alternate root directory for UI previews (host commands are disabled)")
+	showVersion := flag.Bool("version", false, "print version and exit")
+	flag.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "OldPC2Cloud %s - home server console\n\n", version)
+		fmt.Fprintln(flag.CommandLine.Output(), "Usage:")
+		fmt.Fprintln(flag.CommandLine.Output(), "  oldpc2cloud                 start the server console on the current terminal")
+		fmt.Fprintln(flag.CommandLine.Output(), "  oldpc2cloud --version       print the version")
+		fmt.Fprintln(flag.CommandLine.Output(), "")
+		fmt.Fprintln(flag.CommandLine.Output(), "Development preview:")
+		fmt.Fprintln(flag.CommandLine.Output(), "  oldpc2cloud --root DIR      use DIR for settings and state; host commands are disabled")
+		fmt.Fprintln(flag.CommandLine.Output(), "")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+
+	if *showVersion {
+		fmt.Println("OldPC2Cloud " + version)
+		return
+	}
+	if flag.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "unexpected argument: %s\n", flag.Arg(0))
+		flag.Usage()
+		os.Exit(2)
+	}
+
+	absRoot, err := filepath.Abs(*root)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid root directory %q: %v\n", *root, err)
+		os.Exit(2)
+	}
+	p := paths.New(absRoot)
+	if p.IsAltRoot() {
+		if err := os.MkdirAll(p.Root, 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "cannot create preview root %s: %v\n", p.Root, err)
+			os.Exit(2)
+		}
+	}
+
+	var runner sysrun.Runner = sysrun.ExecRunner{}
+	if p.IsAltRoot() {
+		// Never touch the host when a preview root is active.
+		runner = sysrun.GuardedRunner{}
+	}
+
+	levelVar := &slog.LevelVar{}
+	levelVar.Set(slog.LevelInfo)
+	var logOut io.Writer = os.Stderr
+	var logFile *os.File
+	if p.IsAltRoot() {
+		if err := os.MkdirAll(p.StateDir(), 0o755); err == nil {
+			if f, err := os.OpenFile(p.LogFile(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				logFile = f
+				logOut = f
+			}
+		}
+	}
+	if logFile != nil {
+		defer logFile.Close()
+	}
+	logger := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: levelVar}))
+
+	env := tui.Env{
+		Paths:     p,
+		Runner:    runner,
+		Collector: system.NewCollector(),
+		System:    system.NewManager(runner, p, 30),
+		Network:   network.NewService(runner, p, 30),
+		Sound:     sound.NewPlayer(runner),
+		Modules:   modules.NewManager(runner, p, version, 30),
+		Logger:    logger,
+		LogLevel:  levelVar,
+		Version:   version,
+	}
+
+	logger.Info("OldPC2Cloud starting", "version", version, "root", p.Root, "preview", p.IsAltRoot())
+	app := tui.NewApp(env)
+	program := tea.NewProgram(app, tea.WithAltScreen())
+	if _, err := program.Run(); err != nil {
+		logger.Error("interface stopped with an error", "error", err.Error())
+		fmt.Fprintln(os.Stderr, "OldPC2Cloud interface error:", err)
+		os.Exit(1)
+	}
+	logger.Info("OldPC2Cloud interface exited")
+}

@@ -1,0 +1,15 @@
+{
+  "name": "amber",
+  "background": "#15110A",
+  "surface": "#1F1810",
+  "elevated": "#2A2115",
+  "border": "#4A3A24",
+  "text": "#F5EAD2",
+  "muted": "#B8A582",
+  "accent": "#F59E0B",
+  "accent_text": "#221604",
+  "accent_soft": "#4A2F08",
+  "success": "#86EFAC",
+  "warning": "#FCD34D",
+  "danger": "#FCA5A5"
+}

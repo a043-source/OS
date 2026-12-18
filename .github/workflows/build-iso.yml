@@ -1,0 +1,70 @@
+# Builds dist/oldpc2cloud.iso on a GitHub-hosted Linux runner.
+#
+# No WSL, VirtualBox or Docker on your PC is needed: start the workflow from
+# the Actions tab in a web browser (or push a tag like v0.1.0) and download the
+# finished ISO from the run page or from the GitHub Release.
+#
+# The build runs in a privileged Debian 13 container, the same way as the
+# Dockerfile in the repository root. The ISO is a live image: it boots straight
+# into OldPC2Cloud and does not install to disk.
+name: Build ISO
+
+on:
+  workflow_dispatch: {}
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # create the release and attach the ISO
+
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    container:
+      image: debian:trixie
+      # live-build needs mount, chroot and loop devices inside the container.
+      options: --privileged
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build ISO
+        run: |
+          set -eux
+          chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/0100-oldpc2cloud.hook.chroot
+          ./build-iso.sh --install-deps
+          ls -l dist/
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oldpc2cloud-build-log
+          path: build/iso-build.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: oldpc2cloud-iso
+          path: |
+            dist/oldpc2cloud.iso
+            dist/oldpc2cloud.iso.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Attach ISO to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/oldpc2cloud.iso
+            dist/oldpc2cloud.iso.sha256
+          fail_on_unmatched_files: true

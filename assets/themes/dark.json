@@ -1,0 +1,15 @@
+{
+  "name": "dark",
+  "background": "#0B1220",
+  "surface": "#111A2B",
+  "elevated": "#17233A",
+  "border": "#2A3B58",
+  "text": "#E6EDF7",
+  "muted": "#8FA1BA",
+  "accent": "#2DD4BF",
+  "accent_text": "#042F2E",
+  "accent_soft": "#123F3C",
+  "success": "#4ADE80",
+  "warning": "#FBBF24",
+  "danger": "#F87171"
+}

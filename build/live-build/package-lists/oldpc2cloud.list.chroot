@@ -1,0 +1,50 @@
+# OldPC2Cloud runtime package list (no desktop environment).
+# Live-build adds the kernel, live-boot, systemd and base system on its own.
+
+# Core system tools used by the TUI and its host integrations
+systemd
+dbus
+bash
+passwd
+sudo
+util-linux
+procps
+iproute2
+iputils-ping
+ca-certificates
+tzdata
+
+# Console keyboard and locale support
+kbd
+console-setup
+locales
+
+# Networking: NetworkManager is the single network backend
+network-manager
+wpasupplicant
+iw
+rfkill
+wireless-regdb
+isc-dhcp-client
+ethtool
+
+# Storage inspection and removable media support
+e2fsprogs
+dosfstools
+ntfs-3g
+exfatprogs
+
+# Audio playback for the startup sound (aplay)
+alsa-utils
+
+# Remote administration. The ssh service is disabled in the image until the
+# administrator enables it from OldPC2Cloud Settings.
+openssh-server
+
+# Hardware information
+pciutils
+usbutils
+
+# Free firmware; non-free firmware packages are added by live-build's
+# firmware-chroot step because the non-free-firmware archive area is enabled.
+firmware-linux-free

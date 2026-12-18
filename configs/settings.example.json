@@ -1,0 +1,67 @@
+{
+  "config_version": 2,
+  "system": {
+    "name": "OldPC2Cloud",
+    "hostname": "oldpc-server",
+    "language": "en-US",
+    "timezone": "UTC",
+    "keyboard_layout": "us"
+  },
+  "boot": {
+    "show_logo": true,
+    "startup_delay": 1,
+    "start_on_boot": true
+  },
+  "sound": {
+    "enabled": true,
+    "startup": {
+      "enabled": true,
+      "file": "/usr/share/oldpc2cloud/sounds/startup.wav",
+      "volume": 70
+    }
+  },
+  "interface": {
+    "theme": "dark",
+    "animations": true,
+    "show_clock": true,
+    "show_system_stats": true,
+    "refresh_interval_seconds": 2
+  },
+  "network": {
+    "dhcp": true,
+    "wifi_enabled": true,
+    "ethernet_enabled": true,
+    "connectivity_check_url": "http://deb.debian.org/debian/README",
+    "dns": [
+      "9.9.9.9",
+      "1.1.1.1"
+    ]
+  },
+  "storage": {
+    "warn_threshold_percent": 85,
+    "critical_threshold_percent": 95,
+    "show_virtual_filesystems": false
+  },
+  "security": {
+    "ssh_enabled": false,
+    "ssh_port": 22,
+    "ssh_password_auth": true
+  },
+  "updates": {
+    "channel": "stable",
+    "auto_check": false
+  },
+  "store": {
+    "enabled": false,
+    "repository": "https://github.com/USER/REPO",
+    "index_path": "index.json",
+    "refresh_hours": 24
+  },
+  "modules": {
+    "log_lines": 200
+  },
+  "advanced": {
+    "log_level": "info",
+    "command_timeout_seconds": 30
+  }
+}

@@ -1,0 +1,40 @@
+[Unit]
+Description=OldPC2Cloud Server OS Console
+After=local-fs.target systemd-udev-trigger.service systemd-modules-load.service NetworkManager.service sound.target
+Wants=NetworkManager.service sound.target
+Conflicts=getty@tty1.service
+Before=getty@tty1.service
+# Never stop retrying the console UI: there is no shell to fall back to.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/var/lib/oldpc2cloud
+StateDirectory=oldpc2cloud
+StateDirectoryMode=0755
+# Run directly on the first virtual console, with no getty or login shell.
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal
+Environment=TERM=linux
+Environment=LANG=C.UTF-8
+Environment=HOME=/root
+ExecStart=/usr/bin/oldpc2cloud
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+KillMode=mixed
+SyslogIdentifier=oldpc2cloud
+# The application runs as root on purpose: it applies hostname, timezone,
+# keyboard, NetworkManager, service and account changes from the local console.
+# Keep its privileges: do not add NoNewPrivileges, ProtectSystem or PrivateDevices
+# (PrivateDevices would hide /dev/snd used by aplay).
+
+[Install]
+WantedBy=multi-user.target
