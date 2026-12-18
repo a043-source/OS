@@ -1,0 +1,65 @@
+#!/bin/sh
+# OldPC2Cloud kernel hook. Runs inside the live-build chroot after the default
+# Debian 13 kernel (6.12) has been installed and before the image is packed.
+#
+# The mainline rtw88 USB driver for RTL8812AU/RTL8821AU sticks (for example the
+# TP-Link Archer T2U Plus, USB ID 2357:0120) entered Linux 6.14. Debian 13's
+# 6.12 kernel does not have it. This hook installs linux-image-amd64 from
+# trixie-backports (Linux 7.x), which includes the rtw88_8821au module, and
+# removes the old 6.12 kernel packages. Firmware comes from firmware-realtek.
+#
+# The hook fails the build when the new kernel or the rtw88_8821au module is
+# missing, so an ISO without support for these sticks is never published.
+
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+export DEBIAN_FRONTEND=noninteractive
+
+say() {
+	printf '[oldpc2cloud-kernel] %s\n' "$*"
+}
+
+fail() {
+	printf '[oldpc2cloud-kernel] ERROR: %s\n' "$*" >&2
+	exit 1
+}
+
+CODENAME="$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-}")"
+[ -n "$CODENAME" ] || CODENAME=trixie
+BACKPORTS="${CODENAME}-backports"
+
+say "Installing linux-image-amd64 from $BACKPORTS (kernel >= 6.14 with rtw88_8821au USB Wi-Fi)."
+apt-get update -qq || fail "apt-get update failed"
+if ! apt-get -y -t "$BACKPORTS" install linux-image-amd64; then
+	fail "could not install linux-image-amd64 from $BACKPORTS (needed for rtw88_8821au Wi-Fi sticks)"
+fi
+
+KVER="$(ls -1 /lib/modules 2>/dev/null | sort -V | tail -n 1 || true)"
+[ -n "$KVER" ] || fail "no kernel found in /lib/modules"
+
+if ! find "/lib/modules/$KVER" -name 'rtw88_8821au.ko*' 2>/dev/null | grep -q .; then
+	fail "kernel $KVER has no rtw88_8821au module; $BACKPORTS needs Linux >= 6.14 for RTL8821AU sticks (build with --release trixie)"
+fi
+
+if [ ! -e "/lib/firmware/rtw88/rtw8821a_fw.bin" ] && [ ! -e "/usr/lib/firmware/rtw88/rtw8821a_fw.bin" ]; then
+	say "WARNING: rtw88/rtw8821a_fw.bin is missing; check the firmware-realtek package."
+fi
+
+# Remove the old kernel packages so the image boots the new kernel only.
+for pkg in $(dpkg-query -W -f '${Package}\n' 'linux-image-*-amd64' 2>/dev/null || true); do
+	case "$pkg" in
+		"linux-image-$KVER" | "linux-image-$KVER-unsigned")
+			continue
+			;;
+	esac
+	if apt-get -y purge "$pkg" >/dev/null 2>&1; then
+		say "Removed old kernel package $pkg."
+	else
+		say "WARNING: could not remove old kernel package $pkg."
+	fi
+done
+
+apt-get clean >/dev/null 2>&1 || true
+
+say "Installed kernel $KVER with rtw88_8821au and firmware for RTL8812AU/RTL8821AU USB Wi-Fi sticks."

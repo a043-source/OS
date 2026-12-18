@@ -46,20 +46,12 @@ pciutils
 usbutils
 
 # Firmware for common Wi-Fi adapters (the non-free-firmware archive area is
-# enabled in build-iso.sh).
+# enabled in build-iso.sh). firmware-realtek includes rtw88/rtw8821a_fw.bin
+# for the RTL8821AU driver that comes with the backports kernel installed by
+# 0200-oldpc2cloud-kernel.hook.chroot.
 firmware-linux-free
 firmware-realtek
 firmware-mediatek
 firmware-atheros
 firmware-brcm80211
 firmware-iwlwifi
-
-# Build-only packages: 0200-oldpc2cloud-wifi.hook.chroot builds the rtw88
-# driver for RTL8812AU/RTL8821AU USB adapters (newer than the 6.12 kernel) and
-# removes these packages again before the image is finished.
-build-essential
-linux-headers-amd64
-git
-bc
-libssl-dev
-zstd

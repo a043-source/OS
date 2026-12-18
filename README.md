@@ -99,6 +99,17 @@ The ISO boots as a live Debian system:
 4. Incomplete first-boot setup opens the onboarding wizard.
 5. The main TUI opens and stays on the console.
 
+Persistence: the boot command line includes `persistence`, so live-boot uses a
+persistence partition on the USB stick when one exists. Create the stick on
+Windows with Rufus and a **Persistent partition size** above 0 (see the Windows
+section): Rufus creates an ext3 partition labelled `persistence` with
+`persistence.conf` (`/ union`). After the first-boot setup, the settings
+(`/etc/oldpc2cloud/settings.json`), onboarding state, administrator account
+and NetworkManager profiles are stored there and the wizard does not start
+again after a reboot. Without a persistence partition the image runs as a
+normal live system and starts fresh on every boot. Installation to the
+internal disk is not implemented yet.
+
 The image contains no desktop environment, no login manager and no shell prompt
 on the local console. `getty@tty1`–`tty6`, `autovt@.service`,
 `serial-getty@ttyS0`, `live-config.service` and `NAutoVTs` are disabled in the
@@ -310,9 +321,9 @@ Stages:
 1. Check root, x86_64 host, tools, keyring, Go version and repository inputs.
 2. Build a static linux/amd64 binary with version ldflags.
 3. Run `lb config` for an `iso-hybrid` amd64 image with Syslinux BIOS and
-   GRUB UEFI bootloaders, systemd init, live-boot initramfs, no installer and
-   no desktop; copy `build/live-build/` templates (package list, chroot hook,
-   default US keyboard file).
+   GRUB UEFI bootloaders, systemd init, live-boot initramfs, backports archive
+   enabled, no installer and no desktop; copy `build/live-build/` templates
+   (package list, chroot hooks, default keyboard and console-setup files).
 4. Stage the binary, example settings, startup WAV, themes, units, logind and
    tmpfiles configuration into the live filesystem.
 5. Run `lb build`, logging to `build/iso-build.log`.
@@ -327,6 +338,14 @@ default), sudo, console tools (`kbd`, `console-setup`), `passwd`, storage tools
 live-build adds the amd64 kernel, live-boot and non-free firmware through
 `--firmware-chroot`. See `build/README.md` for the full breakdown and staged
 paths.
+
+The 0200 kernel hook replaces Debian 13's 6.12 kernel with `linux-image-amd64`
+from `trixie-backports` (Linux 7.x). That kernel includes the `rtw88_8821au`
+USB Wi-Fi driver (mainline since Linux 6.14) for RTL8812AU/RTL8821AU sticks
+such as the TP-Link Archer T2U Plus (`2357:0120`); `firmware-realtek` supplies
+`rtw88/rtw8821a_fw.bin`. The hook fails the build if the new kernel or that
+module is missing. The old 6.12 kernel packages are removed again, and no
+compiler or kernel headers stay in the image.
 
 The chroot hook verifies staged files, enables `oldpc2cloud.service` and
 `oldpc2cloud-ssh-hostkeys.service`, masks local gettys/autovt/live-config and
@@ -352,10 +371,19 @@ Wi-Fi hardware is not emulated by QEMU.
 
 Notes:
 
-- The ISO is a live image. Changes last until power-off; booting the same ISO
-  again starts fresh first-boot onboarding. Persistence is not implemented.
-- Writing to USB: `sudo dd if=dist/oldpc2cloud.iso of=/dev/sdX bs=4M status=progress conv=fsync`
-  (this erases the whole target device).
+- The ISO is a live image. On a USB stick with a persistence partition (for
+  example created by Rufus with a persistent partition size above 0), the
+  finished onboarding, `/etc/oldpc2cloud/settings.json`, the administrator
+  account and NetworkManager profiles survive a reboot. Without a persistence
+  partition, changes last until power-off and every boot starts fresh
+  first-boot onboarding. Installation to the internal disk is not implemented
+  yet.
+- Writing to USB from Windows: use Rufus (<https://rufus.ie>), select the ISO
+  and the stick, set **Persistent partition size** above 0 (for example
+  8192 MB) and choose ISO Image mode when asked. On Linux:
+  `sudo dd if=dist/oldpc2cloud.iso of=/dev/sdX bs=4M status=progress conv=fsync`
+  (this erases the whole target device; for persistence add an ext4 partition
+  labelled `persistence` with `/ union` in `persistence.conf`).
 
 ### Building and testing on Windows (Docker, WSL2 or a virtual machine)
 
@@ -394,7 +422,9 @@ Notes:
 - The workflow file is `.github/workflows/build-iso.yml`. Artifacts are kept for
   14 days. The workflow also uploads `build/iso-build.log` to the run page.
 - The ISO is a live image. It boots straight into OldPC2Cloud from USB or CD
-  and does not install to disk. See "Test the ISO on Windows" below to run it.
+  and does not install to disk. Write it to a USB stick with Rufus and a
+  persistent partition size above 0 so the setup survives a reboot; see
+  "Normal operation and boot flow" and "Test the ISO on Windows" below.
 - Do not put passwords or private keys in the repository; the runner builds
   whatever is in the repository.
 
@@ -520,18 +550,30 @@ in a virtual machine instead:
 2. Attach `oldpc2cloud.iso` as the CD/DVD image and boot from it.
 3. Use a wired virtual network adapter (NAT is enough for the connectivity
    check). Wi-Fi hardware is not emulated.
-4. To use a real USB Wi-Fi stick inside VirtualBox, open the VM Settings, then
-   USB, enable the USB controller (USB 2.0 is enough for most sticks) and add
-   the stick with the small USB plug button. While the VM runs, the stick is
-   also listed under Devices, USB. While it is attached to the VM, Windows
-   cannot use it. The image includes common Wi-Fi firmware and an rtw88 driver
-   for RTL8812AU/RTL8821AU sticks (for example the TP-Link Archer T2U Plus).
+4. To use a real USB Wi-Fi stick inside VirtualBox, install the Oracle
+   VirtualBox Extension Pack (same version as VirtualBox) first: without it
+   VirtualBox cannot pass USB 2.0/3.0 devices to the VM, even when Windows
+   sees the stick. Then open the VM Settings, USB, enable the USB controller
+   (USB 2.0 is enough for most sticks) and add the stick with the small USB
+   plug button. While the VM runs, the stick is also listed under Devices,
+   USB. While it is attached to the VM, Windows cannot use it. The image
+   boots the Debian 13 backports kernel (Linux 7.x) with the in-kernel rtw88
+   driver for RTL8812AU/RTL8821AU sticks (for example the TP-Link Archer T2U
+   Plus) and includes common Wi-Fi firmware.
 5. For a UEFI test, enable EFI firmware in the VM settings. Disable Secure Boot
    if the VM does not boot the unsigned prototype image.
 6. Repeat with legacy BIOS firmware to test both boot modes.
 
-The image is a live system. Each boot starts fresh first-boot onboarding and no
-changes survive a power-off.
+The image is a live system. With a persistence partition on the USB stick the
+setup and settings survive a reboot; without one, each boot starts fresh
+first-boot onboarding and no changes survive a power-off.
+
+To create the USB stick on Windows, use Rufus (<https://rufus.ie>). Select
+`oldpc2cloud.iso`, choose the stick, set **Persistent partition size** above 0
+(for example 8192 MB) and click Start. Choose ISO Image mode if Rufus asks.
+Rufus creates an ext3 partition labelled `persistence` with `persistence.conf`
+(`/ union`) and adds the `persistence` boot option. Boot the PC from the stick,
+finish onboarding, then reboot from the stick again: the setup stays complete.
 
 ## Project structure
 
@@ -576,8 +618,9 @@ The command boundary is `internal/sysrun.Runner`. Production uses `ExecRunner`;
   NetworkManager; Ethernet is the primary network path. Wi-Fi depends on the
   kernel driver/firmware for the adapter. The image includes firmware-realtek,
   firmware-mediatek, firmware-atheros, firmware-brcm80211 and firmware-iwlwifi,
-  and builds the out-of-tree rtw88 driver for RTL8812AU/RTL8821AU USB adapters
-  (the Debian 13 kernel 6.12 does not include it yet). Hardware with no
+  and boots the Debian 13 backports kernel (Linux 7.x) instead of 6.12, so the
+  in-kernel rtw88 driver for RTL8812AU/RTL8821AU USB adapters (for example the
+  TP-Link Archer T2U Plus) is available. Hardware with no
   supported Wi-Fi driver or no audio device gets graceful errors, not simulated
   success.
 - Console interface uses terminal colors and Unicode box drawing; it runs on

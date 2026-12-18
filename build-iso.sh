@@ -70,8 +70,11 @@ HOST_APT_PACKAGES=(
 
 # Runtime kernel command line. "live-config.nocomponents noautologin" makes
 # sure Debian's live-config never creates a live user or an autologin getty;
-# OldPC2Cloud itself provides the only console interface.
-readonly BOOTAPPEND_LIVE="boot=live quiet loglevel=3 console=tty1 live-config.nocomponents noautologin"
+# OldPC2Cloud itself provides the only console interface. "persistence" makes
+# live-boot use a persistence partition on the USB stick when one exists
+# (partition label "persistence" with persistence.conf containing "/ union");
+# without such a partition the image boots as a normal live system.
+readonly BOOTAPPEND_LIVE="boot=live quiet loglevel=3 console=tty1 live-config.nocomponents noautologin persistence"
 readonly BOOTAPPEND_FAILSAFE="${BOOTAPPEND_LIVE} noapic noapm nodma nomce nolapic nomodeset nosmp vga=normal"
 
 # ---------------------------------------------------------------------------
@@ -326,7 +329,7 @@ run_checks() {
 		systemd/oldpc2cloud.tmpfiles.conf \
 		build/live-build/package-lists/oldpc2cloud.list.chroot \
 		build/live-build/hooks/live/0100-oldpc2cloud.hook.chroot \
-		build/live-build/hooks/live/0200-oldpc2cloud-wifi.hook.chroot \
+		build/live-build/hooks/live/0200-oldpc2cloud-kernel.hook.chroot \
 		build/live-build/includes.chroot/etc/default/keyboard \
 		build/live-build/includes.chroot/etc/default/console-setup; do
 		if [[ ! -e "$REPO_ROOT/$rel" ]]; then
@@ -528,7 +531,7 @@ prepare_live_config() {
 		--apt-recommends false
 		--apt-source-archives false
 		--updates true
-		--backports false
+		--backports true
 		--security true
 		--debconf-frontend noninteractive
 		--debconf-priority critical

@@ -88,23 +88,25 @@ sudo ./build-iso.sh --release bookworm \
    `-trimpath` and `-ldflags "-s -w -X main.version=0.1.0"`.
 3. Create a fresh `build/live-work` and run `lb config` for Debian
    `trixie` (or the selected release), amd64, `iso-hybrid`, bootloaders
-   `syslinux` + `grub-efi`, archive areas `main non-free-firmware`, firmware
-   included, no Debian installer, no desktop.
+   `syslinux` + `grub-efi`, archive areas `main non-free-firmware`, the
+   backports archive enabled (`--backports true`), firmware included, no
+   Debian installer, no desktop.
 4. Copy templates from `build/live-build/` into the live-build config:
    - `package-lists/oldpc2cloud.list.chroot`: runtime packages (NetworkManager,
      wpasupplicant, iw, rfkill, ALSA utilities, console tools, OpenSSH server,
      sudo, storage tools, hardware tools), free firmware plus firmware-realtek,
      firmware-mediatek, firmware-atheros, firmware-brcm80211 and
-     firmware-iwlwifi, and build-only driver build tools (removed again by the
-     Wi-Fi hook).
+     firmware-iwlwifi.
    - `hooks/live/0100-oldpc2cloud.hook.chroot`: verifies the staged files,
      enables the OldPC2Cloud units, masks gettys/autovt/live-config, disables
      SSH, removes build-time SSH host keys and enables console-setup.
-   - `hooks/live/0200-oldpc2cloud-wifi.hook.chroot`: builds the out-of-tree
-     rtw88 driver from lwfinger/rtw88 for RTL8812AU/RTL8821AU USB adapters
-     (newer than the Debian 13 kernel 6.12 driver), installs its firmware and
-     removes the build-only packages again. If the download or compile fails,
-     it prints a warning and the build continues with the in-kernel drivers.
+   - `hooks/live/0200-oldpc2cloud-kernel.hook.chroot`: installs
+     `linux-image-amd64` from `<release>-backports` (Linux 7.x on trixie)
+     because Debian 13's 6.12 kernel lacks the rtw88 USB driver for
+     RTL8812AU/RTL8821AU sticks (for example the TP-Link Archer T2U Plus).
+     The kernel includes `rtw88_8821au`; firmware-realtek provides
+     `rtw88/rtw8821a_fw.bin`. The hook verifies the module, removes the old
+     6.12 kernel packages and fails the build if the module is missing.
    - `includes.chroot/etc/default/keyboard`: US default; onboarding changes it.
    - `includes.chroot/etc/default/console-setup`: Terminus 12x24 console font,
      so the interface is larger on high-resolution screens.
@@ -131,7 +133,7 @@ sudo ./build-iso.sh --release bookworm \
 Kernel command line (live and failsafe entries):
 
 ```
-boot=live quiet loglevel=3 console=tty1 live-config.nocomponents noautologin
+boot=live quiet loglevel=3 console=tty1 live-config.nocomponents noautologin persistence
 ```
 
 - `quiet loglevel=3 console=tty1` hides normal kernel chatter and keeps the
@@ -140,6 +142,12 @@ boot=live quiet loglevel=3 console=tty1 live-config.nocomponents noautologin
   creating a default live user or a tty autologin.
 - `console-setup.service` applies the Terminus 12x24 console font before
   OldPC2Cloud starts.
+- `persistence` lets live-boot use a persistence volume on the USB stick when
+  one exists (partition label `persistence` with `persistence.conf` containing
+  `/ union`, as created by Rufus's persistent partition option). Onboarding
+  state, settings, the administrator account and NetworkManager profiles then
+  survive a reboot. If no such volume exists, live-boot boots a normal
+  non-persistent live system.
 - The chroot hook masks `getty@tty1` through `getty@tty6`, `autovt@.service`,
   `serial-getty@ttyS0.service`, `live-config.service` and
   `ctrl-alt-del.target`, removes stale getty wants, and sets `NAutoVTs=0` in
@@ -191,9 +199,12 @@ shell is shown during normal operation.
 
 ## Notes and limitations
 
-- This is a live image. Changes made through OldPC2Cloud last until the machine
-  is powered off unless a persistence layer is added later. Booting the same
-  ISO again starts a fresh first-boot onboarding.
+- This is a live image. With a persistence partition on the USB stick (Rufus
+  persistent partition or ext4 partition labelled `persistence` with
+  `/ union` in `persistence.conf`), changes made through OldPC2Cloud survive a
+  reboot. Without it, changes last until power-off and booting the same ISO
+  again starts a fresh first-boot onboarding. Installation to the internal
+  disk is not implemented.
 - The build cannot be executed in environments without root or live-build;
   `./build-iso.sh --check` reports exactly what is missing.
 - Writing the ISO to a USB stick: `sudo dd if=dist/oldpc2cloud.iso of=/dev/sdX

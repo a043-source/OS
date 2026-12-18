@@ -6,7 +6,8 @@
 #
 # The build runs in a privileged Debian 13 container, the same way as the
 # Dockerfile in the repository root. The ISO is a live image: it boots straight
-# into OldPC2Cloud and does not install to disk.
+# into OldPC2Cloud and does not install to disk. On a USB stick written by
+# Rufus with a persistent partition, setup and settings survive a reboot.
 name: Build ISO
 
 on:
@@ -37,7 +38,7 @@ jobs:
       - name: Build ISO
         run: |
           set -eux
-          chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/0100-oldpc2cloud.hook.chroot
+          chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/*.hook.chroot
           ./build-iso.sh --install-deps
           ls -l dist/
 
