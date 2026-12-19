@@ -118,31 +118,50 @@ func collectBatch(t *testing.T, cmd tea.Cmd, wait time.Duration) []tea.Msg {
 	if first == nil {
 		return nil
 	}
-	batch, ok := first.(tea.BatchMsg)
-	if !ok {
-		return []tea.Msg{first}
-	}
-	ch := make(chan tea.Msg, len(batch))
-	for _, c := range batch {
-		if c == nil {
-			continue
+	// Batches may be nested (withBusy, Init) and may contain timer ticks;
+	// flatten them and drop ticks so only real messages are collected.
+	isTick := func(msg tea.Msg) bool {
+		switch msg.(type) {
+		case obTickMsg, obIdleTickMsg, idleTickMsg, netTickMsg, modTickMsg, tickMsg, splashTickMsg:
+			return true
 		}
-		go func(c tea.Cmd) {
+		return false
+	}
+	ch := make(chan tea.Msg, 64)
+	var run func(c tea.Cmd, depth int)
+	run = func(c tea.Cmd, depth int) {
+		if c == nil || depth > 4 {
+			return
+		}
+		go func() {
 			defer func() { _ = recover() }()
-			ch <- c()
-		}(c)
+			msg := c()
+			if batch, ok := msg.(tea.BatchMsg); ok {
+				for _, sub := range batch {
+					run(sub, depth+1)
+				}
+				return
+			}
+			ch <- msg
+		}()
 	}
 	var out []tea.Msg
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
-	for i := 0; i < len(batch); i++ {
+	batch, ok := first.(tea.BatchMsg)
+	if !ok {
+		if isTick(first) {
+			return nil
+		}
+		return []tea.Msg{first}
+	}
+	for _, c := range batch {
+		run(c, 0)
+	}
+	for {
 		select {
 		case msg := <-ch:
-			if msg == nil {
-				continue
-			}
-			switch msg.(type) {
-			case obTickMsg, netTickMsg, modTickMsg, tickMsg, splashTickMsg:
+			if msg == nil || isTick(msg) {
 				continue
 			}
 			out = append(out, msg)
@@ -150,7 +169,6 @@ func collectBatch(t *testing.T, cmd tea.Cmd, wait time.Duration) []tea.Msg {
 			return out
 		}
 	}
-	return out
 }
 
 // collectOne asserts that exactly one non-tick message arrives quickly.

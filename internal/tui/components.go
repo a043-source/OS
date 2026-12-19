@@ -1,9 +1,12 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"oldpc2cloud/internal/i18n"
+	"oldpc2cloud/internal/network"
 )
 
 // glyphs is a compact 5-row block font for the OldPC2Cloud wordmark. Glyphs
@@ -286,12 +289,81 @@ func (s Styles) loader(frame, width int) string {
 	return b.String()
 }
 
-// spinnerFrame returns a rotating ASCII spinner frame. frame is an incrementing
-// counter; animations off can pass -1 to use the static first frame.
+// spinnerFrame returns a rotating spinner frame made of block characters, so
+// every console font can draw it. frame is an incrementing counter;
+// animations off can pass -1 to use the static first frame.
 func spinnerFrame(frame int) string {
-	frames := []string{"|", "/", "-", "\\"}
+	frames := []string{"▖", "▘", "▝", "▗"}
 	if frame < 0 {
 		return frames[0]
 	}
 	return frames[frame%len(frames)]
+}
+
+// pulseGlyph returns the accent or muted style for a small marker that blinks
+// gently. frame is an incrementing counter; when animations are off (frame < 0)
+// or the counter is on the off beat the marker uses the muted style.
+func (s Styles) pulseGlyph(glyph string, frame int) string {
+	if frame < 0 || frame%4 == 3 {
+		return s.muted().Render(glyph)
+	}
+	return s.accentBold().Render(glyph)
+}
+
+// scrollHint renders "↑ more above" and/or "↓ more below" when a windowed
+// list has lines hidden outside the visible area. Lines above the window use
+// the accent style; lines below it use the muted style.
+func (s Styles) scrollHint(above, below int, lang string) []string {
+	var out []string
+	if above > 0 {
+		out = append(out, s.accent().Render("  ↑ ")+s.muted().Render(pluralMore(above, lang)))
+	}
+	if below > 0 {
+		out = append(out, s.muted().Render("  ↓ "+pluralMore(below, lang)))
+	}
+	return out
+}
+
+// pluralMore returns "N more" in English and "N weitere" in German.
+func pluralMore(n int, lang string) string {
+	return i18n.T(lang, fmt.Sprintf("%d more lines", n), fmt.Sprintf("%d weitere Zeilen", n))
+}
+
+// interfaceLines renders the network interface list for the Network screen and
+// dashboard. Interface names, types, states and addresses are real values from
+// NetworkManager. Wi-Fi interfaces get a small pulsing signal glyph.
+func (s Styles) interfaceLines(ifaces []network.Interface, width int, lang string, frame int) []string {
+	var out []string
+	for _, iface := range ifaces {
+		typeLabel := iface.Type
+		if iface.Type == "ethernet" {
+			typeLabel = i18n.T(lang, "Ethernet", "Ethernet")
+		} else if iface.Type == "wifi" {
+			typeLabel = i18n.T(lang, "Wi-Fi", "WLAN")
+		}
+		glyph := "●"
+		if iface.Type == "wifi" {
+			glyph = "(((•)))"
+		}
+		state := iface.State
+		if iface.Connected() {
+			state = i18n.T(lang, "connected", "verbunden")
+		}
+		line1 := "  " + s.pulseGlyph(glyph, frame) + " " + s.accentBold().Render(iface.Device) + "  " + s.muted().Render(typeLabel+" - "+state)
+		out = append(out, line1)
+		ip := i18n.T(lang, "none", "keine")
+		if len(iface.IPv4) > 0 {
+			ip = strings.Join(iface.IPv4, ", ")
+		}
+		gw := iface.Gateway
+		if gw == "" {
+			gw = "-"
+		}
+		line2 := "     " + s.muted().Render(i18n.T(lang, "IPv4 ", "IPv4 ")) + s.text().Render(ip) + s.muted().Render("   "+i18n.T(lang, "Gateway ", "Gateway ")) + s.text().Render(gw)
+		if iface.Connection != "" && iface.Connection != "--" {
+			line2 += s.muted().Render("   " + iface.Connection)
+		}
+		out = append(out, truncate(line2, width))
+	}
+	return out
 }

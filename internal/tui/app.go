@@ -34,6 +34,8 @@ type App struct {
 	phase  appPhase
 	styles Styles
 
+	mouse mouseState
+
 	cfg  *config.Config
 	ob   *OnboardingModel
 	main *MainModel
@@ -211,6 +213,26 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if a.ob != nil {
 			return a, a.ob.Update(msg)
+		}
+		return a, nil
+
+	case tea.MouseMsg:
+		ev := tea.MouseEvent(msg)
+		switch a.phase {
+		case phaseOnboarding:
+			if a.ob != nil {
+				a.ob.mouse.x, a.ob.mouse.y = ev.X, ev.Y
+				a.ob.mouse.visible = true
+				return a, a.ob.Update(msg)
+			}
+		case phaseMain:
+			if a.main != nil {
+				return a, a.main.Update(msg)
+			}
+		case phaseError:
+			a.mouse.x, a.mouse.y = ev.X, ev.Y
+			a.mouse.visible = true
+			return a, a.updateErrorMouse(msg)
 		}
 		return a, nil
 
@@ -405,7 +427,9 @@ func (a *App) viewError(w, h int) string {
 	}
 	body = append(body, "", s.muted().Render("↑↓ Select   Enter Confirm"))
 	panel := s.centeredPanel(title, strings.Join(body, "\n"), w, h, boxW)
-	return panel
+	lines := strings.Split(panel, "\n")
+	lines = overlayPointer(lines, a.mouse, w, h)
+	return strings.Join(lines, "\n")
 }
 
 func errString(err error) string {

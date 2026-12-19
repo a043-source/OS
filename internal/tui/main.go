@@ -108,6 +108,8 @@ type MainModel struct {
 	net networkScreenState
 	mod modulesState
 	sto storageScreenState
+
+	mouse mouseState
 }
 
 func loadLocation(tz string) *time.Location {
@@ -162,7 +164,11 @@ func (m *MainModel) Init() tea.Cmd {
 	m.lastSnapStart = time.Now()
 	m.ifacesLoading = true
 	m.lastIfaceStart = time.Now()
-	return tea.Batch(m.nextTick(), m.collectSnapshotCmd(), m.fetchIfacesCmd())
+	cmds := []tea.Cmd{m.nextTick(), m.collectSnapshotCmd(), m.fetchIfacesCmd()}
+	if m.cfg.Interface.Animations {
+		cmds = append(cmds, m.idleTickCmd())
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *MainModel) fetchIfacesCmd() tea.Cmd {
@@ -267,6 +273,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 		m.confirm.done = true
 		return nil
 
+	case tea.MouseMsg:
+		return m.updateMainMouse(msg)
+
 	case tea.KeyMsg:
 		if m.confirm != nil {
 			return m.updateConfirmKey(msg)
@@ -277,6 +286,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 		return m.updateMenuKey(msg)
 	}
 
+	if handled, cmd := m.updateIdleMsg(msg); handled {
+		return cmd
+	}
 	if handled, cmd := m.updateModulesMsg(msg); handled {
 		return cmd
 	}
@@ -714,14 +726,15 @@ func (m *MainModel) View(w, h int) string {
 	} else if len(lines) > h {
 		lines = lines[:h]
 	}
+	lines = overlayPointer(lines, m.mouse, w, h)
 	return strings.Join(lines, "\n")
 }
 
 func (m *MainModel) viewHeader(w int, lang string) string {
 	s := m.styles
 	left := s.pill("OLDPC2CLOUD") + " " + s.muted().Render(m.cfg.System.Hostname)
-	if m.cfg.Interface.Animations && m.frame%2 == 0 {
-		left += " " + s.accent().Render("·")
+	if m.cfg.Interface.Animations {
+		left += " " + s.pulseGlyph("·", m.frame*4)
 	}
 	var rightParts []string
 	if m.cfg.Interface.ShowSystemStats {

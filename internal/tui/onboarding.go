@@ -123,6 +123,8 @@ type OnboardingModel struct {
 	completing     bool
 	completeErr    string
 	completeScroll int
+
+	mouse mouseState
 }
 
 func newOnboardingModel(env Env, cfg *config.Config, state *onboarding.State) *OnboardingModel {
@@ -150,7 +152,21 @@ func newOnboardingModel(env Env, cfg *config.Config, state *onboarding.State) *O
 }
 
 // Init returns the initial command (device detection when resuming at network).
-func (m *OnboardingModel) Init() tea.Cmd { return m.initCmd }
+func (m *OnboardingModel) Init() tea.Cmd {
+	return tea.Batch(m.initCmd, m.idleTick())
+}
+
+// obIdleTickMsg drives gentle idle animations in the wizard (selection
+// markers and Wi-Fi signal glyphs).
+type obIdleTickMsg time.Time
+
+// idleTick schedules the next idle animation tick for the wizard.
+func (m *OnboardingModel) idleTick() tea.Cmd {
+	if m.cfg == nil || !m.cfg.Interface.Animations {
+		return nil
+	}
+	return tea.Tick(600*time.Millisecond, func(time.Time) tea.Msg { return obIdleTickMsg(time.Now()) })
+}
 
 func (m *OnboardingModel) newInput(placeholder string, limit int, hidden bool) textinput.Model {
 	ti := textinput.New()
@@ -446,6 +462,11 @@ func (m *OnboardingModel) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.resizeInputs()
 		return nil
+	case tea.MouseMsg:
+		return m.updateOnboardingMouse(msg)
+	case obIdleTickMsg:
+		m.frame++
+		return m.idleTick()
 	case obTickMsg:
 		if m.anyBusy() {
 			m.frame++

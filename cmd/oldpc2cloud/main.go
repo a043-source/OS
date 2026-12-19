@@ -101,7 +101,7 @@ func main() {
 
 	logger.Info("OldPC2Cloud starting", "version", version, "root", p.Root, "preview", p.IsAltRoot())
 	app := tui.NewApp(env)
-	program := tea.NewProgram(app, tea.WithAltScreen())
+	program := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseAllMotion())
 	if _, err := program.Run(); err != nil {
 		logger.Error("interface stopped with an error", "error", err.Error())
 		fmt.Fprintln(os.Stderr, "OldPC2Cloud interface error:", err)

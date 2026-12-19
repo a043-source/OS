@@ -1,8 +1,10 @@
 # Builds dist/oldpc2cloud.iso on a GitHub-hosted Linux runner.
 #
-# No WSL, VirtualBox or Docker on your PC is needed: start the workflow from
-# the Actions tab in a web browser (or push a tag like v0.1.0) and download the
-# finished ISO from the run page or from the GitHub Release.
+# No WSL, VirtualBox or Docker on your PC is needed: every push to a branch
+# (new commit) or a tag like v0.1.0 starts the build, and the finished ISO is
+# uploaded as an artifact and attached to a new GitHub Release. The release
+# name is the commit message. You can also start the workflow by hand from
+# the Actions tab.
 #
 # The build runs in a privileged Debian 13 container, the same way as the
 # Dockerfile in the repository root. The ISO is a live image: it boots straight
@@ -17,6 +19,8 @@ name: Build ISO
 on:
   workflow_dispatch: {}
   push:
+    branches:
+      - "**"
     tags:
       - "v*"
 
@@ -83,10 +87,40 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Attach ISO to GitHub Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Read commit message
+        id: meta
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -eu
+          # Release name = commit message. A tag push or manual start has no
+          # commit message, so the tag or run number is used.
+          msg="${COMMIT_MSG:-}"
+          if [ -z "$msg" ]; then
+            msg="${REF_NAME:-run}"
+          fi
+          # Only the first line; the message can have several lines.
+          title=$(printf '%s\n' "$msg" | head -n 1)
+          # A multi-line heredoc key writes any text safely to GITHUB_OUTPUT.
+          {
+            printf 'title<<EOF_%s\n' "$RUN_ID"
+            printf '%s\n' "$title"
+            printf 'EOF_%s\n' "$RUN_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with ISO
         uses: softprops/action-gh-release@v2
         with:
+          # Release name = commit message. Every run gets its own release tag,
+          # so old builds stay available.
+          name: ${{ steps.meta.outputs.title }}
+          tag_name: build-${{ github.run_number }}
+          body: |
+            Automated ISO build for commit ${{ github.sha }}.
+            Commit message: ${{ github.event.head_commit.message }}
           files: |
             dist/oldpc2cloud.iso
             dist/oldpc2cloud.iso.sha256

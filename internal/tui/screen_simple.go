@@ -224,6 +224,17 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 	}
 	lines = append(lines, "", "  "+s.borderChar(strings.Repeat("─", divW)))
 	lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), m.networkStatusSummary(lang), 13, w, s)...)
+	if wifis := wifiIfacesFrom(m.ifaces); len(wifis) > 0 {
+		// Show the real Wi-Fi adapters (for example the TP-Link USB stick)
+		// right on the dashboard, not only inside the Network screen.
+		frame := m.frame
+		if !m.cfg.Interface.Animations || preview {
+			frame = -1
+		}
+		for _, l := range s.interfaceLines(wifis, w-4, lang, frame) {
+			lines = append(lines, "  "+l)
+		}
+	}
 	lines = append(lines, kvLines(i18n.T(lang, "Uptime", "Laufzeit"), formatUptime(snap.Uptime), 13, w, s)...)
 
 	moduleValue := i18n.T(lang, "None installed", "Keine installiert")

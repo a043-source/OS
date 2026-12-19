@@ -516,8 +516,12 @@ func (m *MainModel) settingsOverlay(w, bodyH int, lang string) (string, bool) {
 		if textW < 16 {
 			textW = 16
 		}
+		spinner := spinnerFrame(m.frame)
+		if !m.cfg.Interface.Animations {
+			spinner = spinnerFrame(-1)
+		}
 		lines := []string{
-			s.accentBold().Render("  " + spinnerFrame(m.frame) + " " + i18n.T(lang, "Saved. Applying system changes...", "Gespeichert. Systemänderungen werden angewendet...")),
+			s.accentBold().Render("  " + spinner + " " + i18n.T(lang, "Saved. Applying system changes...", "Gespeichert. Systemänderungen werden angewendet...")),
 			"",
 		}
 		for _, l := range wrapText(i18n.T(lang, "Hostname, timezone, keyboard, security and network preferences are being applied with real system tools.", "Hostname, Zeitzone, Tastatur, Sicherheit und Netzwerk-Einstellungen werden mit echten Systemwerkzeugen angewendet."), textW) {

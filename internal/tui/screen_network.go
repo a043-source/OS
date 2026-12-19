@@ -717,32 +717,7 @@ func (m *MainModel) netInputRow(label string, input *textinput.Model, focused bo
 }
 
 func (m *MainModel) netIfaceLines(ifaces []network.Interface, w int, lang string) []string {
-	s := m.styles
-	var out []string
-	for _, iface := range ifaces {
-		typeLabel := iface.Type
-		if iface.Type == "ethernet" {
-			typeLabel = i18n.T(lang, "Ethernet", "Ethernet")
-		} else if iface.Type == "wifi" {
-			typeLabel = i18n.T(lang, "Wi-Fi", "WLAN")
-		}
-		line1 := "  " + s.accentBold().Render(iface.Device) + "  " + s.muted().Render(typeLabel+" - "+iface.State)
-		out = append(out, line1)
-		ip := i18n.T(lang, "none", "keine")
-		if len(iface.IPv4) > 0 {
-			ip = strings.Join(iface.IPv4, ", ")
-		}
-		gw := iface.Gateway
-		if gw == "" {
-			gw = "-"
-		}
-		line2 := "     " + s.muted().Render(i18n.T(lang, "IPv4 ", "IPv4 ")) + s.text().Render(ip) + s.muted().Render("   "+i18n.T(lang, "Gateway ", "Gateway ")) + s.text().Render(gw)
-		if iface.Connection != "" && iface.Connection != "--" {
-			line2 += s.muted().Render("   " + iface.Connection)
-		}
-		out = append(out, truncate(line2, w))
-	}
-	return out
+	return m.styles.interfaceLines(ifaces, w, lang, -1)
 }
 
 func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
@@ -761,7 +736,8 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		} else if len(m.ifaces) == 0 {
 			lines = append(lines, "  "+s.muted().Render(m.networkStatusSummary(lang)))
 		} else {
-			lines = append(lines, m.netIfaceLines(m.ifaces, w, lang)...)
+			// The preview panel is read-only: no animation frames there.
+			lines = append(lines, s.interfaceLines(m.ifaces, w, lang, -1)...)
 		}
 		if len(lines) > h {
 			lines = lines[:h]
@@ -772,7 +748,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 	if m.net.busy {
 		spinner := spinnerFrame(m.frame)
 		if !m.cfg.Interface.Animations {
-			spinner = "|"
+			spinner = spinnerFrame(-1)
 		}
 		lines := []string{"", "  " + s.accentBold().Render(spinner+" "+m.net.busyMsg), ""}
 		for _, l := range wrapText(i18n.T(lang, "NetworkManager is applying a real configuration and the connectivity check fetches the configured URL. This can take a few seconds.", "NetworkManager wendet eine echte Konfiguration an und die Verbindungsprüfung ruft die konfigurierte URL ab. Das kann einige Sekunden dauern."), w-6) {
@@ -803,7 +779,11 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		if len(m.net.ifaces) == 0 {
 			ifaceBlock = []string{"  " + s.muted().Render(i18n.T(lang, "No Ethernet or Wi-Fi adapters were detected.", "Keine Ethernet- oder WLAN-Adapter erkannt."))}
 		} else {
-			ifaceBlock = m.netIfaceLines(m.net.ifaces, w, lang)
+			frame := m.frame
+			if !m.cfg.Interface.Animations {
+				frame = -1
+			}
+			ifaceBlock = s.interfaceLines(m.net.ifaces, w, lang, frame)
 		}
 		if len(wifiIfacesFrom(m.net.ifaces)) == 0 && m.net.wifiDiag != nil {
 			if diag := wifiDiagnosisLines(m.net.wifiDiag, lang); len(diag) > 0 {
@@ -822,7 +802,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		if len(ifaceBlock) > space {
 			hidden := len(ifaceBlock) - (space - 1)
 			ifaceBlock = ifaceBlock[:space-1]
-			ifaceBlock = append(ifaceBlock, "  "+s.muted().Render(fmt.Sprintf(i18n.T(lang, "+ %d more line(s) - open Refresh or enlarge the window", "+ %d weitere Zeile(n) - aktualisiere oder vergrößere das Fenster"), hidden)))
+			ifaceBlock = append(ifaceBlock, "  "+s.accent().Render("↓ ")+s.muted().Render(fmt.Sprintf(i18n.T(lang, "%d more lines - refresh or enlarge the window", "%d weitere Zeilen - aktualisiere oder vergrößere das Fenster"), hidden)))
 		}
 		lines := append(head, ifaceBlock...)
 		lines = append(lines, tail...)
@@ -910,7 +890,9 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		if m.net.wifiSel >= len(entries) {
 			m.net.wifiSel = len(entries) - 1
 		}
-		visible := h - len(lines)
+		// The list is real data from NetworkManager (SSID, signal, security).
+		// Scroll hints show when entries are hidden above or below.
+		visible := h - len(lines) - 1
 		if visible < 1 {
 			visible = 1
 		}
@@ -918,8 +900,14 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 			visible = len(entries)
 		}
 		start := windowStart(len(entries), visible, m.net.wifiSel)
+		if start > 0 {
+			lines = append(lines, s.scrollHint(start, 0, lang)...)
+		}
 		for i := start; i < len(entries) && i < start+visible; i++ {
 			lines = append(lines, s.option(entries[i], i == m.net.wifiSel, enabled[i], w))
+		}
+		if below := len(entries) - (start + visible); below > 0 {
+			lines = append(lines, s.scrollHint(0, below, lang)...)
 		}
 		return strings.Join(sliceForView(lines, h, 0), "\n")
 

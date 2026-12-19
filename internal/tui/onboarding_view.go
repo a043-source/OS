@@ -107,6 +107,7 @@ func (m *OnboardingModel) View(w, h int) string {
 	lines := []string{header, s.bgSpace(w)}
 	lines = append(lines, strings.Split(body, "\n")...)
 	lines = append(lines, s.bgSpace(w), footer)
+	lines = overlayPointer(lines, m.mouse, w, h)
 	return strings.Join(lines, "\n")
 }
 
@@ -539,9 +540,21 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 		if visible > len(entries) {
 			visible = len(entries)
 		}
-		start := windowStart(len(entries), visible, m.wifiSel)
+		start := windowStart(len(entries), visible-1, m.wifiSel)
+		if start > 0 {
+			lines = append(lines, s.scrollHint(start, 0, lang)...)
+		}
 		for i := start; i < len(entries) && i < start+visible; i++ {
-			lines = append(lines, s.option(entries[i], i == m.wifiSel, enabled[i], innerW))
+			row := entries[i]
+			if i == m.wifiSel {
+				if m.cfg.Interface.Animations {
+					row = s.pulseGlyph("›", m.frame) + " " + row
+				}
+			}
+			lines = append(lines, s.option(row, i == m.wifiSel, enabled[i], innerW))
+		}
+		if below := len(entries) - (start + visible); below > 0 {
+			lines = append(lines, s.scrollHint(0, below, lang)...)
 		}
 
 	case netWifiPassword:
