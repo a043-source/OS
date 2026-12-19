@@ -54,10 +54,10 @@ func Default() *Config {
 			AutoCheck: false,
 		},
 		Store: StoreConfig{
-			Enabled:      false,
-			Repository:   "https://github.com/USER/REPO",
-			IndexPath:    "index.json",
-			RefreshHours: 24,
+			Enabled:       true,
+			GitHubAccount: "a043-source",
+			GitHubTopic:   "module-os",
+			CheckSeconds:  30,
 		},
 		Modules: ModulesConfig{
 			LogLines: 200,

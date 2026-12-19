@@ -28,7 +28,7 @@ func (m *MainModel) updateIdleMsg(msg tea.Msg) (bool, tea.Cmd) {
 	if !m.cfg.Interface.Animations {
 		return true, nil
 	}
-	if m.confirm != nil || m.net.busy || m.mod.busy || m.set.applying {
+	if m.confirm != nil || m.net.busy || m.mod.busy || m.set.applying || m.st.busy {
 		return true, nil
 	}
 	m.frame++

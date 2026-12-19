@@ -208,6 +208,9 @@ func (m *MainModel) mouseScroll(dir int) tea.Cmd {
 		}
 		_, cmd := m.updateNetworkKey(key)
 		return cmd
+	case targetAppStore:
+		_, cmd := m.updateStoreKey(key)
+		return cmd
 	case targetSettings:
 		if m.set.applying || m.set.overlay != setOverlayNone {
 			return nil
@@ -249,9 +252,70 @@ func (m *MainModel) mouseClick(x, y int) tea.Cmd {
 		return m.clickSettings(y, w, h)
 	case targetModules, targetModule:
 		return m.clickModules(y, w, h)
+	case targetAppStore:
+		return m.clickStore(y, w, h)
 	}
-	// Dashboard, App Store, System information: no clickable rows.
+	// Dashboard, System information: no clickable rows.
 	return nil
+}
+
+// clickStore selects the module row under the pointer in the App Store and
+// confirms it like Enter. Rows without a match confirm the current selection.
+func (m *MainModel) clickStore(y, w, h int) tea.Cmd {
+	if m.st.busy {
+		return nil
+	}
+	br, ok := bodyRow(y, h)
+	if !ok {
+		return nil
+	}
+	row := br - 1
+	// App Store panel body: blank, status, source (1-2 lines), optional
+	// error/notice/busy lines, blank, list or empty text.
+	lines := 1
+	if !m.st.reposTime.IsZero() || m.st.checked || m.st.checking {
+		lines++
+	}
+	lines += len(kvLines("Source", "github.com/"+m.cfg.Store.GitHubAccount+"  -  topic: "+m.cfg.Store.GitHubTopic, 10, w, m.styles))
+	if m.st.errMsg != "" {
+		lines += len(wrapText(m.st.errMsg, w-6))
+	}
+	if m.st.notice != "" {
+		lines += len(wrapText(m.st.notice, w-6))
+	}
+	if m.st.busy {
+		lines++
+	}
+	lines++ // blank line before the list
+	if len(m.st.repos) == 0 {
+		_, cmd := m.updateStoreKey(tea.KeyMsg{Type: tea.KeyEnter})
+		return cmd
+	}
+	listSpace := len(m.st.repos)
+	if listSpace > h/2 {
+		listSpace = h / 2
+	}
+	if listSpace < 1 {
+		listSpace = 1
+	}
+	sel := m.st.sel
+	if sel < 0 {
+		sel = 0
+	}
+	if sel >= len(m.st.repos) {
+		sel = len(m.st.repos) - 1
+	}
+	start := windowStart(len(m.st.repos), listSpace, sel)
+	scrollTop := 0
+	if start > 0 {
+		scrollTop = len(m.styles.scrollHint(start, 0, m.cfg.System.Language))
+	}
+	idx := start + (row - lines - scrollTop)
+	if row >= lines+scrollTop && idx >= 0 && idx < len(m.st.repos) && idx < start+listSpace {
+		m.st.sel = idx
+	}
+	_, cmd := m.updateStoreKey(tea.KeyMsg{Type: tea.KeyEnter})
+	return cmd
 }
 
 // activeOverlayOpen reports whether a settings or module overlay is visible.

@@ -54,13 +54,13 @@ func TestDashboardAndMenuScreens(t *testing.T) {
 	mustContain(t, dash, "2.0 GiB / 8.0 GiB", "dashboard memory")
 	mustNotContain(t, dash, "CPU --", "dashboard view with data")
 
-	// App Store preview is clearly Coming Soon and lists no fake applications.
+	// App Store preview names the real GitHub source. With no catalog loaded
+	// yet it lists no fake applications.
 	pressKeys(m, tea.KeyDown)
 	store := stripANSI(m.View(100, 30))
-	mustContain(t, store, "COMING SOON", "App Store preview")
-	mustContain(t, store, "No apps are", "App Store preview")
-	mustContain(t, store, "Install modules - Coming Soon", "App Store preview")
-	for _, fake := range []string{"Minecraft Server", "File Server", "AdBlock DNS", "Download"} {
+	mustContain(t, store, "github.com/a043-source", "App Store preview source")
+	mustContain(t, store, "module-os", "App Store preview topic")
+	for _, fake := range []string{"COMING SOON", "Minecraft Server", "File Server", "AdBlock DNS", "Download"} {
 		mustNotContain(t, store, fake, "App Store preview")
 	}
 	// Opening and closing the App Store content works.
@@ -69,12 +69,8 @@ func TestDashboardAndMenuScreens(t *testing.T) {
 		t.Fatalf("App Store not opened: focus=%v target=%v", m.focusContent, m.activeTarget)
 	}
 	storeFull := stripANSI(m.View(80, 24))
-	mustContain(t, storeFull, "COMING SOON", "App Store screen")
-	mustContain(t, storeFull, "No apps are", "App Store body")
-	// At 80x24 the page scrolls; the disabled action is reachable with PgDn.
-	pressKeys(m, tea.KeyPgDown, tea.KeyPgDown, tea.KeyPgDown, tea.KeyPgDown)
-	storeScrolled := stripANSI(m.View(80, 24))
-	mustContain(t, storeScrolled, "Install modules - Coming Soon", "App Store disabled action")
+	mustContain(t, storeFull, "App Store", "App Store screen")
+	mustNotContain(t, storeFull, "COMING SOON", "App Store screen")
 	pressKeys(m, tea.KeyEsc)
 	if m.focusContent {
 		t.Fatal("Esc did not close App Store content")
@@ -551,13 +547,9 @@ func TestEthernetPreferenceSetsDefaultMode(t *testing.T) {
 	}
 }
 
-func TestOnboardingWifiFlow(t *testing.T) {
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer srv.Close()
+// Setup no longer offers Wi-Fi: only Ethernet and "Skip for now" exist.
+// Wi-Fi (adapter, scan, connect) is handled later in the Network app.
+func TestOnboardingSetupHasNoWifi(t *testing.T) {
 	handler := func(name string, args []string, input []byte) (string, error) {
 		if name != "nmcli" {
 			return "", nil
@@ -565,137 +557,53 @@ func TestOnboardingWifiFlow(t *testing.T) {
 		joined := strings.Join(args, " ")
 		switch {
 		case strings.Contains(joined, "device status"):
-			return "wlan0:wifi:disconnected:\n", nil
+			// A USB Wi-Fi stick is present, but setup must not offer Wi-Fi.
+			return "eth0:ethernet:disconnected:\nwlan0:wifi:disconnected:\n", nil
 		case strings.Contains(joined, "device wifi list"):
-			return strings.Join([]string{
-				"HomeNet:80:WPA2",
-				"LegacyNet:40:WEP",
-				"OpenCafe:30:",
-			}, "\n"), nil
+			t.Errorf("setup must not scan Wi-Fi networks: %v", args)
+			return "", nil
 		}
 		return "", nil
 	}
 	runner := &testutil.FakeRunner{Handler: handler}
-	env, p := newTestEnv(t, runner)
-	env.Network.HTTPClient = srv.Client()
+	env, _ := newTestEnv(t, runner)
 	cfg := config.Default()
-	cfg.Network.ConnectivityCheckURL = srv.URL
+	cfg.System.Language = config.LanguageGerman
 	st := onboarding.NewState()
 	st.Step = onboarding.StepNetwork
+	st.Language = config.LanguageGerman
 	ob := newOnboardingModel(env, cfg.Clone(), st)
-	if ob.step != onboarding.StepNetwork {
-		t.Fatalf("step = %d, want network", ob.step)
-	}
-	ob.width, ob.height = 80, 24
+	ob.width, ob.height = 100, 30
 
-	// Device detection on entering the step.
 	cmd := ob.Init()
 	msg := collectOne(t, cmd, 200*time.Millisecond)
-	if _, ok := msg.(obNetDevicesMsg); !ok {
+	dev, ok := msg.(obNetDevicesMsg)
+	if !ok {
 		t.Fatalf("init message = %T", msg)
 	}
-	ob.Update(msg)
-	if len(ob.wifiIfaces) != 1 || ob.wifiIfaces[0].Device != "wlan0" {
-		t.Fatalf("wifi ifaces = %+v", ob.wifiIfaces)
+	ob.Update(dev)
+	if len(ob.ethIfaces) != 1 || ob.ethIfaces[0].Device != "eth0" {
+		t.Fatalf("eth ifaces = %+v", ob.ethIfaces)
 	}
-	// Choose Wi-Fi and scan real networks.
-	ob.Update(tea.KeyMsg{Type: tea.KeyDown})
-	cmd = ob.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd == nil {
-		t.Fatal("choosing Wi-Fi did not start a scan")
+	view := stripANSI(ob.View(100, 30))
+	if !strings.Contains(view, "Ethernet") || !strings.Contains(view, "Vorerst überspringen") {
+		t.Fatalf("setup network step is missing its options:\n%s", view)
 	}
-	msgs := collectBatch(t, cmd, 300*time.Millisecond)
-	var scan obWifiScanResultMsg
-	found := false
-	for _, m := range msgs {
-		if s, ok := m.(obWifiScanResultMsg); ok {
-			scan, found = s, true
+	if strings.Contains(view, "WLAN") {
+		// The hint says Wi-Fi comes later; no selectable Wi-Fi option may exist.
+		if strings.Contains(view, "(wlan0)") || strings.Contains(view, "› WLAN") {
+			t.Fatalf("setup still offers Wi-Fi:\n%s", view)
 		}
 	}
-	if !found {
-		t.Fatalf("scan did not return a result: %#v", msgs)
-	}
-	if scan.err != nil {
-		t.Fatalf("scan err: %v", scan.err)
-	}
-	ob.Update(scan)
-	if ob.netStage != netWifiList || len(ob.wifiNets) != 3 {
-		t.Fatalf("stage=%v nets=%+v", ob.netStage, ob.wifiNets)
-	}
-	if ob.wifiNets[0].SSID != "HomeNet" || !ob.wifiNets[1].Supported() {
-		// LegacyNet (WEP) must be reported as unsupported.
-		if ob.wifiNets[1].SSID != "LegacyNet" || ob.wifiNets[1].Supported() {
-			t.Fatalf("unexpected sorted networks: %+v", ob.wifiNets)
-		}
-	}
-	// Unsupported security is rejected before any connection attempt.
+	// Down moves straight from Ethernet to Skip; there is no Wi-Fi row.
 	ob.Update(tea.KeyMsg{Type: tea.KeyDown})
 	ob.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if ob.netStage != netWifiList || !strings.Contains(ob.netErr, "not supported") {
-		t.Fatalf("WEP network should be rejected: stage=%v err=%q", ob.netStage, ob.netErr)
+	if ob.step != onboarding.StepServer || ob.state.NetworkMode != "skipped" {
+		t.Fatalf("step=%d mode=%q err=%q", ob.step, ob.state.NetworkMode, ob.netErr)
 	}
-	if calls := callsByBase(runner, "nmcli"); len(calls) != 4 {
-		// 2 detection calls, radio on, 1 scan; selecting WEP adds nothing.
-		t.Errorf("unsupported network caused unexpected nmcli calls: %+v", calls)
-	}
-	// Pick HomeNet, try a too-short password, then connect with a valid one.
-	ob.Update(tea.KeyMsg{Type: tea.KeyUp})
-	ob.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if ob.netStage != netWifiPassword {
-		t.Fatalf("stage=%v, want Wi-Fi password", ob.netStage)
-	}
-	ob.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("short")})
-	ob.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if ob.netStage != netWifiPassword || ob.netErr == "" {
-		t.Fatalf("short Wi-Fi password should be rejected: stage=%v err=%q", ob.netStage, ob.netErr)
-	}
-	ob.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
-	ob.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("goodpass1")})
-	cmd = ob.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd == nil || !ob.netBusy {
-		t.Fatalf("Wi-Fi connect did not start: cmd=%v busy=%v", cmd != nil, ob.netBusy)
-	}
-	msgs = collectBatch(t, cmd, 500*time.Millisecond)
-	var applied obNetApplyResultMsg
-	found = false
-	for _, m := range msgs {
-		if a, ok := m.(obNetApplyResultMsg); ok {
-			applied, found = a, true
-		}
-	}
-	if !found {
-		t.Fatalf("Wi-Fi connect did not return a result: %#v", msgs)
-	}
-	if applied.err != nil {
-		t.Fatalf("Wi-Fi connect failed: %v", applied.err)
-	}
-	ob.Update(applied)
-	if ob.step != onboarding.StepServer || ob.state.NetworkMode != "wifi" {
-		t.Fatalf("step=%d state=%+v err=%q", ob.step, ob.state, ob.netErr)
-	}
-	if hits.Load() == 0 {
-		t.Fatal("Wi-Fi connectivity was not verified by HTTP")
-	}
-
-	// Password is only in the NetworkManager keyfile (0600), never in argv.
-	matches, _ := filepath.Glob(filepath.Join(p.NetworkConnectionsDir(), "oldpc2cloud-wifi-*.nmconnection"))
-	if len(matches) != 1 {
-		t.Fatalf("wifi keyfiles = %v, want 1", matches)
-	}
-	info, err := os.Stat(matches[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Errorf("keyfile mode = %v, want 0600", info.Mode().Perm())
-	}
-	keyfile := readFileString(t, matches[0])
-	mustContain(t, keyfile, "ssid=HomeNet", "Wi-Fi keyfile")
-	mustContain(t, keyfile, "key-mgmt=wpa-psk", "Wi-Fi keyfile")
-	mustContain(t, keyfile, "psk=goodpass1", "Wi-Fi keyfile")
-	for _, c := range runner.Calls() {
-		if strings.Contains(strings.Join(c.Args, " "), "goodpass1") {
-			t.Errorf("Wi-Fi password leaked into argv: %s %v", c.Name, c.Args)
+	for _, c := range runner.CallsNamed("nmcli") {
+		if strings.Contains(strings.Join(c.Args, " "), "wifi") {
+			t.Errorf("setup ran a Wi-Fi command: %v", c.Args)
 		}
 	}
 }

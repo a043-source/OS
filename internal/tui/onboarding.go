@@ -25,9 +25,6 @@ const (
 	netEthSelect
 	netEthMode
 	netEthForm
-	netWifiSelect
-	netWifiList
-	netWifiPassword
 )
 
 type obOverlay int
@@ -40,21 +37,13 @@ const (
 type obTickMsg time.Time
 
 type obNetDevicesMsg struct {
-	eth  []network.Interface
-	wifi []network.Interface
-	diag *network.WifiDiagnostic
-	err  error
+	eth []network.Interface
+	err error
 }
 
 type obNetApplyResultMsg struct {
 	mode string
 	err  error
-}
-
-type obWifiScanResultMsg struct {
-	device string
-	nets   []network.WifiNetwork
-	err    error
 }
 
 type onboardingFinishedMsg struct {
@@ -87,21 +76,12 @@ type OnboardingModel struct {
 	netBusyMsg string
 	netErr     string
 	ethIfaces  []network.Interface
-	wifiIfaces []network.Interface
 	ethIface   string
 	ethMode    int // 0 DHCP, 1 static
 	ethFocus   int
 	ethAddr    textinput.Model
 	ethGateway textinput.Model
 	ethDNS     textinput.Model
-	wifiDevice string
-	wifiNets   []network.WifiNetwork
-	wifiSel    int
-	wifiOffset int
-	wifiScan   bool
-	wifiPass   textinput.Model
-	wifiTarget network.WifiNetwork
-	wifiDiag   *network.WifiDiagnostic
 
 	// Server step
 	serverFocus int
@@ -189,7 +169,6 @@ func (m *OnboardingModel) initInputs() {
 	m.ethAddr = m.newInput("192.168.1.50/24", 43, false)
 	m.ethGateway = m.newInput("192.168.1.1 (optional)", 15, false)
 	m.ethDNS = m.newInput("9.9.9.9, 1.1.1.1", 96, false)
-	m.wifiPass = m.newInput("Wi-Fi password", 63, true)
 	m.hostInput = m.newInput("oldpc-server", 63, false)
 	m.adminUser = m.newInput("administrator name", 32, false)
 	m.adminPass = m.newInput("at least 8 characters", 128, true)
@@ -206,7 +185,7 @@ func (m *OnboardingModel) resizeInputs() {
 		w = 44
 	}
 	for _, ti := range []*textinput.Model{
-		&m.ethAddr, &m.ethGateway, &m.ethDNS, &m.wifiPass, &m.hostInput,
+		&m.ethAddr, &m.ethGateway, &m.ethDNS, &m.hostInput,
 		&m.adminUser, &m.adminPass, &m.adminConfirm,
 	} {
 		ti.Width = w
@@ -221,7 +200,7 @@ func (m *OnboardingModel) lang() string {
 }
 
 func (m *OnboardingModel) anyBusy() bool {
-	return m.netLoading || m.netBusy || m.wifiScan || m.completing
+	return m.netLoading || m.netBusy || m.completing
 }
 
 func (m *OnboardingModel) busyTick() tea.Cmd {
@@ -295,16 +274,11 @@ func (m *OnboardingModel) setupStep(step int) tea.Cmd {
 	case onboarding.StepKeyboard:
 		m.kbIdx = keyboardIndex(m.state.KeyboardLayout)
 	case onboarding.StepNetwork:
-		m.wifiPass.Placeholder = i18n.T(m.lang(), "Wi-Fi password", "WLAN-Passwort")
 		m.ethGateway.Placeholder = i18n.T(m.lang(), "192.168.1.1 (optional)", "192.168.1.1 (optional)")
 		m.netStage = netChoose
 		m.netFocus = 0
 		m.ethIfaces = nil
-		m.wifiIfaces = nil
 		m.ethIface = ""
-		m.wifiDevice = ""
-		m.wifiNets = nil
-		m.wifiDiag = nil
 		m.netErr = ""
 		m.blurAll()
 		m.netLoading = true
@@ -356,7 +330,7 @@ func (m *OnboardingModel) preferredEthMode() int {
 
 func (m *OnboardingModel) blurAll() {
 	for _, ti := range []*textinput.Model{
-		&m.ethAddr, &m.ethGateway, &m.ethDNS, &m.wifiPass, &m.hostInput,
+		&m.ethAddr, &m.ethGateway, &m.ethDNS, &m.hostInput,
 		&m.adminUser, &m.adminPass, &m.adminConfirm,
 	} {
 		ti.Blur()
@@ -372,32 +346,17 @@ func (m *OnboardingModel) loadNetDevicesCmd() tea.Cmd {
 			return obNetDevicesMsg{err: errors.New("network service is not available")}
 		}
 		ctx := context.Background()
-		diag := svc.PrepareWifi(ctx)
 		all, err := svc.Interfaces(ctx)
 		if err != nil {
-			return obNetDevicesMsg{diag: &diag, err: err}
+			return obNetDevicesMsg{err: err}
 		}
-		var eth, wifi []network.Interface
+		var eth []network.Interface
 		for _, iface := range all {
-			switch iface.Type {
-			case "ethernet":
+			if iface.Type == "ethernet" {
 				eth = append(eth, iface)
-			case "wifi":
-				wifi = append(wifi, iface)
 			}
 		}
-		return obNetDevicesMsg{eth: eth, wifi: wifi, diag: &diag}
-	}
-}
-
-func (m *OnboardingModel) scanWifiCmd(device string) tea.Cmd {
-	svc := m.env.Network
-	return func() tea.Msg {
-		if svc == nil {
-			return obWifiScanResultMsg{device: device, err: errors.New("network service is not available")}
-		}
-		nets, err := svc.ScanWifi(context.Background(), device)
-		return obWifiScanResultMsg{device: device, nets: nets, err: err}
+		return obNetDevicesMsg{eth: eth}
 	}
 }
 
@@ -435,19 +394,6 @@ func (m *OnboardingModel) startEthernet(mode string, cfg network.IPv4Config) tea
 	return m.withBusy(cmd)
 }
 
-func (m *OnboardingModel) startWifiConnect(net network.WifiNetwork, password string) tea.Cmd {
-	svc := m.env.Network
-	device := m.wifiDevice
-	url := m.cfg.Network.ConnectivityCheckURL
-	m.netBusy = true
-	m.netBusyMsg = i18n.T(m.lang(), "Joining Wi-Fi and verifying internet access...", "WLAN wird verbunden und Internetzugang geprüft...")
-	m.netErr = ""
-	cmd := m.applyNetCmd("wifi", func(ctx context.Context) error {
-		return svc.ConnectWifi(ctx, device, net.SSID, net.Security, password)
-	}, url)
-	return m.withBusy(cmd)
-}
-
 // ---------- Update ----------
 
 func (m *OnboardingModel) Update(msg tea.Msg) tea.Cmd {
@@ -479,8 +425,6 @@ func (m *OnboardingModel) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.netLoading = false
 		m.ethIfaces = msg.eth
-		m.wifiIfaces = msg.wifi
-		m.wifiDiag = msg.diag
 		if msg.err != nil {
 			m.netErr = msg.err.Error()
 		}
@@ -498,22 +442,6 @@ func (m *OnboardingModel) Update(msg tea.Msg) tea.Cmd {
 		m.state.NetworkSkipped = false
 		m.cfg.Network.DHCP = msg.mode != "ethernet-static"
 		return m.goToStep(onboarding.StepServer)
-	case obWifiScanResultMsg:
-		m.wifiScan = false
-		if m.step != onboarding.StepNetwork {
-			return nil
-		}
-		if msg.err != nil {
-			m.wifiNets = nil
-			m.wifiSel = 0
-			m.netErr = msg.err.Error()
-			return nil
-		}
-		m.wifiNets = msg.nets
-		m.wifiSel = 0
-		m.wifiOffset = 0
-		m.netErr = ""
-		return nil
 	case onboardingFinishedMsg:
 		m.completing = false
 		if msg.err == nil {
@@ -630,19 +558,6 @@ func (m *OnboardingModel) updateNetworkKey(msg tea.KeyMsg) tea.Cmd {
 				m.netFocus = 0
 				m.netStage = netEthSelect
 			case 1:
-				if len(m.wifiIfaces) == 0 {
-					m.netErr = i18n.T(m.lang(), "No Wi-Fi adapter was detected.", "Kein WLAN-Adapter gefunden.")
-					return nil
-				}
-				m.netErr = ""
-				if len(m.wifiIfaces) == 1 {
-					m.wifiDevice = m.wifiIfaces[0].Device
-					return m.beginWifiScan()
-				}
-				m.wifiDevice = m.wifiIfaces[0].Device
-				m.netFocus = 0
-				m.netStage = netWifiSelect
-			case 2:
 				m.state.NetworkMode = "skipped"
 				m.state.NetworkSkipped = true
 				m.netErr = ""
@@ -707,98 +622,8 @@ func (m *OnboardingModel) updateNetworkKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	case netEthForm:
 		return m.updateEthFormKey(msg)
-	case netWifiSelect:
-		switch key {
-		case "up", "k":
-			if m.netFocus > 0 {
-				m.netFocus--
-			}
-		case "down", "j":
-			if m.netFocus < len(m.wifiIfaces)-1 {
-				m.netFocus++
-			}
-		case "enter":
-			if m.netFocus >= 0 && m.netFocus < len(m.wifiIfaces) {
-				m.wifiDevice = m.wifiIfaces[m.netFocus].Device
-				return m.beginWifiScan()
-			}
-		case "esc":
-			m.netStage = netChoose
-			m.netFocus = 0
-			m.netErr = ""
-		}
-	case netWifiList:
-		total := len(m.wifiNets) + 1 // last row is "Scan again"
-		switch key {
-		case "up", "k":
-			if m.wifiSel > 0 {
-				m.wifiSel--
-				m.netErr = ""
-			}
-		case "down", "j":
-			if m.wifiSel < total-1 {
-				m.wifiSel++
-				m.netErr = ""
-			}
-		case "enter":
-			if len(m.wifiNets) == 0 || m.wifiSel >= len(m.wifiNets) {
-				return m.beginWifiScan()
-			}
-			net := m.wifiNets[m.wifiSel]
-			if !net.Supported() {
-				m.netErr = i18n.T(m.lang(),
-					"This Wi-Fi security type is not supported yet. Use WPA/WPA2/WPA3 personal or an open network.",
-					"Dieser WLAN-Sicherheitstyp wird noch nicht unterstützt. Nutze WPA/WPA2/WPA3 Personal oder ein offenes Netzwerk.")
-				return nil
-			}
-			if net.Secured() {
-				m.wifiTarget = net
-				m.wifiPass.SetValue("")
-				m.wifiPass.Focus()
-				m.netErr = ""
-				m.netStage = netWifiPassword
-				return nil
-			}
-			return m.startWifiConnect(net, "")
-		case "esc":
-			m.netStage = netChoose
-			m.netFocus = 0
-			m.netErr = ""
-			m.wifiNets = nil
-		}
-	case netWifiPassword:
-		switch key {
-		case "enter":
-			pw := m.wifiPass.Value()
-			if err := network.ValidateWifiCredentials(m.wifiTarget.SSID, m.wifiTarget.Security, pw); err != nil {
-				m.netErr = err.Error()
-				return nil
-			}
-			m.wifiPass.Blur()
-			return m.startWifiConnect(m.wifiTarget, pw)
-		case "esc":
-			m.wifiPass.Blur()
-			m.wifiPass.SetValue("")
-			m.netStage = netWifiList
-			m.netErr = ""
-		default:
-			var cmd tea.Cmd
-			m.wifiPass, cmd = m.wifiPass.Update(msg)
-			return cmd
-		}
 	}
 	return nil
-}
-
-func (m *OnboardingModel) beginWifiScan() tea.Cmd {
-	device := m.wifiDevice
-	m.netStage = netWifiList
-	m.wifiScan = true
-	m.wifiNets = nil
-	m.wifiSel = 0
-	m.wifiOffset = 0
-	m.netErr = ""
-	return m.withBusy(m.scanWifiCmd(device))
 }
 
 func (m *OnboardingModel) focusEth(i int) {

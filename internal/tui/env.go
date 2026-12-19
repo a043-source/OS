@@ -3,6 +3,7 @@ package tui
 import (
 	"io"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"oldpc2cloud/internal/config"
@@ -24,6 +25,9 @@ type Env struct {
 	Network   *network.Service
 	Sound     *sound.Player
 	Modules   *modules.Manager
+	// StoreHTTP is the HTTP client the App Store uses for GitHub. Nil means a
+	// default client with a 20 second timeout.
+	StoreHTTP *http.Client
 	Logger    *slog.Logger
 	LogLevel  *slog.LevelVar
 	Version   string

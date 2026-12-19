@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"path"
 	"strings"
 	"time"
 )
@@ -135,17 +134,14 @@ func Validate(c *Config) error {
 		v.add("updates.auto_check", "automatic update checks are coming soon and cannot be enabled yet")
 	}
 
-	if c.Store.Enabled {
-		v.add("store.enabled", "the App Store is coming soon and cannot be enabled yet")
+	if !validGitHubAccount(c.Store.GitHubAccount) {
+		v.add("store.github_account", "must be a GitHub user name (letters, digits and hyphens)")
 	}
-	if err := validateHTTPURL(c.Store.Repository); err != nil {
-		v.add("store.repository", "%s", err.Error())
+	if !validGitHubTopic(c.Store.GitHubTopic) {
+		v.add("store.github_topic", "must be a GitHub topic (lowercase letters, digits and hyphens)")
 	}
-	if c.Store.IndexPath == "" || strings.HasPrefix(c.Store.IndexPath, "/") || strings.Contains(c.Store.IndexPath, "..") || path.Clean(c.Store.IndexPath) != c.Store.IndexPath {
-		v.add("store.index_path", "must be a clean relative path inside the repository")
-	}
-	if c.Store.RefreshHours < 1 || c.Store.RefreshHours > 168 {
-		v.add("store.refresh_hours", "must be between 1 and 168 hours")
+	if c.Store.CheckSeconds < 10 || c.Store.CheckSeconds > 3600 {
+		v.add("store.check_seconds", "must be between 10 and 3600 seconds")
 	}
 
 	if c.Modules.LogLines < 20 || c.Modules.LogLines > 5000 {
@@ -210,4 +206,34 @@ func contains(list []string, value string) bool {
 		}
 	}
 	return false
+}
+
+// validGitHubAccount checks a GitHub user name: letters, digits and hyphens,
+// up to 39 characters, no leading or trailing hyphen.
+func validGitHubAccount(s string) bool {
+	if s == "" || len(s) > 39 || s[0] == '-' || s[len(s)-1] == '-' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// validGitHubTopic checks a GitHub topic: lowercase letters, digits and
+// hyphens, at most 50 characters.
+func validGitHubTopic(s string) bool {
+	if s == "" || len(s) > 50 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-') {
+			return false
+		}
+	}
+	return true
 }

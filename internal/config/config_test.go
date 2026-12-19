@@ -84,10 +84,11 @@ func TestValidateReportsEveryInvalidField(t *testing.T) {
 		{"ssh port high", "security.ssh_port", func(c *Config) { c.Security.SSHPort = 70000 }},
 		{"updates channel", "updates.channel", func(c *Config) { c.Updates.Channel = "beta" }},
 		{"updates auto check", "updates.auto_check", func(c *Config) { c.Updates.AutoCheck = true }},
-		{"store enabled", "store.enabled", func(c *Config) { c.Store.Enabled = true }},
-		{"store repo", "store.repository", func(c *Config) { c.Store.Repository = "not a url" }},
-		{"store index path", "store.index_path", func(c *Config) { c.Store.IndexPath = "../index.json" }},
-		{"store refresh", "store.refresh_hours", func(c *Config) { c.Store.RefreshHours = 0 }},
+		{"store account", "store.github_account", func(c *Config) { c.Store.GitHubAccount = "bad account" }},
+		{"store account empty", "store.github_account", func(c *Config) { c.Store.GitHubAccount = "" }},
+		{"store topic", "store.github_topic", func(c *Config) { c.Store.GitHubTopic = "Bad Topic" }},
+		{"store interval low", "store.check_seconds", func(c *Config) { c.Store.CheckSeconds = 5 }},
+		{"store interval high", "store.check_seconds", func(c *Config) { c.Store.CheckSeconds = 7200 }},
 		{"modules log lines", "modules.log_lines", func(c *Config) { c.Modules.LogLines = 5 }},
 		{"advanced log level", "advanced.log_level", func(c *Config) { c.Advanced.LogLevel = "trace" }},
 		{"command timeout low", "advanced.command_timeout_seconds", func(c *Config) { c.Advanced.CommandTimeoutSeconds = 2 }},
@@ -120,7 +121,7 @@ func TestValidateNilAndMultipleErrors(t *testing.T) {
 	c := Default()
 	c.System.Hostname = "BAD"
 	c.Sound.Startup.Volume = 500
-	c.Store.Enabled = true
+	c.Store.GitHubAccount = ""
 	err := Validate(c)
 	var ve *ValidationError
 	if !errors.As(err, &ve) || len(ve.Fields) < 3 {
@@ -232,7 +233,7 @@ func TestSaveRejectsInvalidConfigAndKeepsWorkingFile(t *testing.T) {
 	bad := Default()
 	bad.System.Hostname = "INVALID HOST"
 	bad.Sound.Startup.Volume = 999
-	bad.Store.Enabled = true
+	bad.Store.GitHubTopic = ""
 	if err := Save(path, bad); err == nil {
 		t.Fatal("Save accepted an invalid configuration")
 	}

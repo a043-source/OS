@@ -108,6 +108,7 @@ type MainModel struct {
 	net networkScreenState
 	mod modulesState
 	sto storageScreenState
+	st  storeState
 
 	mouse mouseState
 }
@@ -168,6 +169,11 @@ func (m *MainModel) Init() tea.Cmd {
 	if m.cfg.Interface.Animations {
 		cmds = append(cmds, m.idleTickCmd())
 	}
+	// The App Store checks GitHub right at start; the second tick runs the
+	// next check every cfg.Store.CheckSeconds seconds.
+	if cmd := m.startStoreCheck(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -227,6 +233,11 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 			m.ifacesLoading = true
 			m.lastIfaceStart = time.Now()
 			cmds = append(cmds, m.fetchIfacesCmd())
+		}
+		if m.storeDue() {
+			if cmd := m.startStoreCheck(); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
 		}
 		cmds = append(cmds, m.nextTick())
 		return tea.Batch(cmds...)
@@ -289,6 +300,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 	if handled, cmd := m.updateIdleMsg(msg); handled {
 		return cmd
 	}
+	if handled, cmd := m.updateStoreMsg(msg); handled {
+		return cmd
+	}
 	if handled, cmd := m.updateModulesMsg(msg); handled {
 		return cmd
 	}
@@ -305,10 +319,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 
 func (m *MainModel) menuItems() []menuItem {
 	lang := m.cfg.System.Language
-	soon := "[" + i18n.T(lang, "SOON", "BALD") + "]"
 	items := []menuItem{
 		{target: targetDashboard, label: i18n.T(lang, "Dashboard", "Dashboard")},
-		{target: targetAppStore, label: i18n.T(lang, "App Store", "App Store") + " " + soon},
+		{target: targetAppStore, label: i18n.T(lang, "App Store", "App Store")},
 		{target: targetModules, label: i18n.T(lang, "Installed Modules", "Module")},
 		{target: targetNetwork, label: i18n.T(lang, "Network", "Netzwerk")},
 		{target: targetStorage, label: i18n.T(lang, "Storage", "Speicher")},
@@ -470,7 +483,13 @@ func (m *MainModel) updateContentKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		return m.updateStorageKey(msg)
-	case targetDashboard, targetAppStore, targetSystem:
+	case targetAppStore:
+		back, cmd := m.updateStoreKey(msg)
+		if back {
+			m.leaveContent()
+		}
+		return cmd
+	case targetDashboard, targetSystem:
 		return m.updateSimpleScreenKey(msg)
 	}
 	if key == "esc" || key == "backspace" {
@@ -878,6 +897,8 @@ func (m *MainModel) footerHints(lang string) string {
 		return m.networkFooter(lang)
 	case targetModules, targetModule:
 		return m.modulesFooter(lang)
+	case targetAppStore:
+		return m.storeFooter(lang)
 	default:
 		scroll := i18n.T(lang, "Scroll", "Scrollen")
 		back := i18n.T(lang, "Back", "Zurück")

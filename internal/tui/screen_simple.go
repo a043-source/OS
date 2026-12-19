@@ -255,60 +255,6 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 	return strings.Join(sliceForView(lines, h, offset), "\n")
 }
 
-// ---------- app store ----------
-
-func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
-	s := m.styles
-	badge := lipgloss.NewStyle().Foreground(color(s.T.Background)).Background(color(s.T.Warning)).Bold(true).Render(" " + i18n.T(lang, "COMING SOON", "BALD VERFÜGBAR") + " ")
-	disabled := lipgloss.NewStyle().Foreground(color(s.T.Muted)).Background(color(s.T.Elevated)).Render("  " + i18n.T(lang, "Install modules - Coming Soon", "Module installieren - Bald verfügbar") + "  ")
-	textW := w - 8
-	if textW < 18 {
-		textW = 18
-	}
-
-	lines := []string{
-		"",
-		centerANSI(s.accentBold().Render("App Store"), w),
-		"",
-		centerANSI(badge, w),
-		"",
-	}
-	intro := i18n.T(lang,
-		"The App Store is not available in this prototype. No apps are listed, and nothing can be installed yet.",
-		"Der App Store ist in diesem Prototyp noch nicht verfügbar. Es werden keine Apps angezeigt und noch nichts installiert.")
-	for _, l := range wrapText(intro, textW) {
-		lines = append(lines, "    "+s.text().Render(l))
-	}
-	lines = append(lines, "", "    "+s.bold().Render(i18n.T(lang, "Planned for a future release:", "Geplant für eine spätere Version:")))
-	bullets := []string{
-		i18n.T(lang, "Module catalog loaded from a GitHub repository", "Modulkatalog aus einem GitHub-Repository"),
-		i18n.T(lang, "Version, compatibility and dependency information", "Versions-, Kompatibilitäts- und Abhängigkeitsangaben"),
-		i18n.T(lang, "Install, update and remove modules", "Module installieren, aktualisieren und entfernen"),
-		i18n.T(lang, "Per-module configuration, service control and logs", "Konfiguration, Dienststeuerung und Protokolle pro Modul"),
-	}
-	for _, b := range bullets {
-		wrapped := wrapText(b, textW-2)
-		for i, l := range wrapped {
-			if i == 0 {
-				lines = append(lines, "    "+s.accent().Render("- ")+s.muted().Render(l))
-			} else {
-				lines = append(lines, "      "+s.muted().Render(l))
-			}
-		}
-	}
-	lines = append(lines, "")
-	for _, l := range wrapText(i18n.T(lang, "Repository architecture is prepared. Target (not connected): ", "Repository-Architektur ist vorbereitet. Ziel (nicht verbunden): ")+m.cfg.Store.Repository, textW) {
-		lines = append(lines, "    "+s.muted().Render(l))
-	}
-	lines = append(lines, "", centerANSI(disabled, w), "")
-	if !preview && h > 0 {
-		lines = sliceForView(lines, h, m.appScroll)
-	} else if len(lines) > h && h > 0 {
-		lines = lines[:h]
-	}
-	return strings.Join(lines, "\n")
-}
-
 // ---------- system information ----------
 
 func (m *MainModel) renderSystemInfo(w, h int, preview bool, lang string) string {

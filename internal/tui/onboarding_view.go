@@ -368,6 +368,8 @@ func networkModeLabel(mode, lang string) string {
 	case "ethernet-static":
 		return i18n.T(lang, "Ethernet (manual IPv4)", "Ethernet (manuelle IPv4)")
 	case "wifi":
+		// Older progress files may still record Wi-Fi; setup now only offers
+		// Ethernet. Wi-Fi is configured later in the Network app.
 		return i18n.T(lang, "Wi-Fi", "WLAN")
 	case "skipped":
 		return i18n.T(lang, "Skipped - configure later", "Übersprungen - später einrichten")
@@ -410,39 +412,24 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 			} else {
 				ethLabel += "  (" + i18n.T(lang, "not detected", "nicht erkannt") + ")"
 			}
-			wifiLabel := i18n.T(lang, "Wi-Fi", "WLAN")
-			if len(m.wifiIfaces) > 0 {
-				names := make([]string, 0, len(m.wifiIfaces))
-				for _, i := range m.wifiIfaces {
-					names = append(names, i.Device)
-				}
-				wifiLabel += "  (" + strings.Join(names, ", ") + ")"
-			} else {
-				wifiLabel += "  (" + i18n.T(lang, "not detected", "nicht erkannt") + ")"
-			}
 			skipLabel := i18n.T(lang, "Skip for now", "Vorerst überspringen")
 			enabledEth := len(m.ethIfaces) > 0
-			enabledWifi := len(m.wifiIfaces) > 0
+			if len(m.ethIfaces) == 0 {
+				lines = append(lines, m.mutedLines(i18n.T(lang,
+					"Wi-Fi is set up later in the Network app after the first boot.",
+					"WLAN wird nach dem ersten Start in der Netzwerk-App eingerichtet."), innerW)...)
+				lines = append(lines, "")
+			}
 			lines = append(lines,
 				s.option(ethLabel, m.netFocus == 0, enabledEth, innerW),
-				s.option(wifiLabel, m.netFocus == 1, enabledWifi, innerW),
-				s.option(skipLabel, m.netFocus == 2, true, innerW),
+				s.option(skipLabel, m.netFocus == 1, true, innerW),
 				"",
 			)
 			if m.netErr != "" {
 				lines = append(lines, m.errorLines(m.netErr, innerW)...)
 				lines = append(lines, "")
 			}
-			if len(m.wifiIfaces) == 0 && m.wifiDiag != nil {
-				if diag := wifiDiagnosisLines(m.wifiDiag, lang); len(diag) > 0 {
-					lines = append(lines, s.accentBold().Render("  "+i18n.T(lang, "Wi-Fi diagnosis", "WLAN-Diagnose")))
-					for _, dl := range diag {
-						lines = append(lines, m.mutedLines(dl, innerW)...)
-					}
-					lines = append(lines, "")
-				}
-			}
-			lines = append(lines, m.mutedLines(i18n.T(lang, "OldPC2Cloud checks real connectivity after applying a connection. You can configure networking later in the Network app.", "OldPC2Cloud prüft nach dem Anwenden einer Verbindung die echte Konnektivität. Du kannst das Netzwerk später in der Netzwerk-App einrichten."), innerW)...)
+			lines = append(lines, m.mutedLines(i18n.T(lang, "OldPC2Cloud checks real connectivity after applying a connection. Wi-Fi and other network options are available later in the Network app.", "OldPC2Cloud prüft nach dem Anwenden einer Verbindung die echte Konnektivität. WLAN und weitere Netzwerkoptionen findest du später in der Netzwerk-App."), innerW)...)
 		}
 
 	case netEthSelect:
@@ -488,87 +475,6 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 			lines = append(lines, m.errorLines(m.netErr, innerW)...)
 		}
 
-	case netWifiSelect:
-		lines = append(lines, m.boldLines(i18n.T(lang, "Select the Wi-Fi interface.", "Wähle die WLAN-Schnittstelle."), innerW)...)
-		lines = append(lines, "")
-		for i, iface := range m.wifiIfaces {
-			lines = append(lines, s.option(ifaceLabel(iface), i == m.netFocus, true, innerW))
-		}
-		if m.netErr != "" {
-			lines = append(lines, "")
-			lines = append(lines, m.errorLines(m.netErr, innerW)...)
-		}
-
-	case netWifiList:
-		if m.wifiScan {
-			spinner := spinnerFrame(m.frame)
-			if !m.cfg.Interface.Animations {
-				spinner = "|"
-			}
-			lines = append(lines, s.accentBold().Render("  "+spinner+" "+i18n.T(lang, "Scanning for Wi-Fi networks on ", "Suche nach WLAN-Netzwerken auf ")+m.wifiDevice+"..."))
-			lines = append(lines, "", s.muted().Render("  "+i18n.T(lang, "This can take up to 20 seconds.", "Das kann bis zu 20 Sekunden dauern.")))
-			return strings.Join(lines, "\n")
-		}
-		title := fmt.Sprintf(i18n.T(lang, "Select a Wi-Fi network on %s", "Wähle ein WLAN-Netzwerk auf %s"), m.wifiDevice)
-		if len(m.wifiNets) > 0 {
-			title += fmt.Sprintf("  (%d)", len(m.wifiNets))
-		}
-		lines = append(lines, m.boldLines(title, innerW)...)
-		if m.netErr != "" {
-			lines = append(lines, m.errorLines(m.netErr, innerW)...)
-		}
-		lines = append(lines, "")
-		entries := make([]string, 0, len(m.wifiNets)+1)
-		enabled := make([]bool, 0, len(m.wifiNets)+1)
-		for _, n := range m.wifiNets {
-			label := fmt.Sprintf("%s  %3d%%  %s", n.SSID, n.Signal, wifiSecurityLabel(n, lang))
-			entries = append(entries, label)
-			enabled = append(enabled, n.Supported())
-		}
-		entries = append(entries, i18n.T(lang, "Scan again", "Erneut suchen"))
-		enabled = append(enabled, true)
-		if m.wifiSel >= len(entries) {
-			m.wifiSel = len(entries) - 1
-		}
-		if len(m.wifiNets) == 0 && m.netErr == "" {
-			lines = append(lines, s.muted().Render("  "+i18n.T(lang, "No Wi-Fi networks were found nearby.", "Keine WLAN-Netzwerke in der Nähe gefunden.")))
-		}
-		visible := innerH - len(lines)
-		if visible < 1 {
-			visible = 1
-		}
-		if visible > len(entries) {
-			visible = len(entries)
-		}
-		start := windowStart(len(entries), visible-1, m.wifiSel)
-		if start > 0 {
-			lines = append(lines, s.scrollHint(start, 0, lang)...)
-		}
-		for i := start; i < len(entries) && i < start+visible; i++ {
-			row := entries[i]
-			if i == m.wifiSel {
-				if m.cfg.Interface.Animations {
-					row = s.pulseGlyph("›", m.frame) + " " + row
-				}
-			}
-			lines = append(lines, s.option(row, i == m.wifiSel, enabled[i], innerW))
-		}
-		if below := len(entries) - (start + visible); below > 0 {
-			lines = append(lines, s.scrollHint(0, below, lang)...)
-		}
-
-	case netWifiPassword:
-		lines = append(lines, m.boldLines(fmt.Sprintf(i18n.T(lang, "Join \"%s\"", "\"%s\" beitreten"), m.wifiTarget.SSID), innerW)...)
-		lines = append(lines, "")
-		lines = append(lines, s.muted().Render("  "+i18n.T(lang, "Device: ", "Gerät: ")+m.wifiDevice+"   "+i18n.T(lang, "Security: ", "Sicherheit: ")+wifiSecurityLabel(m.wifiTarget, lang)))
-		lines = append(lines, "")
-		lines = append(lines, m.formInputRow(i18n.T(lang, "Password", "Passwort"), &m.wifiPass, true, 18))
-		lines = append(lines, "")
-		lines = append(lines, m.mutedLines(i18n.T(lang, "The password is hidden while typing. NetworkManager stores it in a root-only (0600) keyfile, never in settings.json.", "Das Passwort ist bei der Eingabe verborgen. NetworkManager speichert es in einer nur für root lesbaren (0600) Datei, nie in settings.json."), innerW)...)
-		if m.netErr != "" {
-			lines = append(lines, "")
-			lines = append(lines, m.errorLines(m.netErr, innerW)...)
-		}
 	}
 	return strings.Join(lines, "\n")
 }
@@ -591,16 +497,6 @@ func ifaceLabelByDevice(ifaces []network.Interface, device string) string {
 		}
 	}
 	return device
-}
-
-func wifiSecurityLabel(n network.WifiNetwork, lang string) string {
-	if !n.Secured() {
-		return i18n.T(lang, "Open", "Offen")
-	}
-	if !n.Supported() {
-		return n.Security + " (" + i18n.T(lang, "unsupported", "nicht unterstützt") + ")"
-	}
-	return n.Security
 }
 
 // formInputRow renders a marker, fixed-width label and a text input. The input
@@ -829,7 +725,7 @@ func (m *OnboardingModel) footerHints(lang string) string {
 	if m.overlay == overlayTimezone {
 		return s.keyHints("↑↓|"+updown, "Enter|"+enter, "Esc|"+i18n.T(lang, "Cancel", "Abbrechen"))
 	}
-	if m.netBusy || m.completing || m.netLoading || m.wifiScan {
+	if m.anyBusy() {
 		return s.muted().Render(i18n.T(lang, "Please wait - real system operations are in progress.", "Bitte warten - echte Systemvorgänge laufen."))
 	}
 	switch m.step {
@@ -841,8 +737,6 @@ func (m *OnboardingModel) footerHints(lang string) string {
 		switch m.netStage {
 		case netEthForm:
 			return s.keyHints("↑↓|"+i18n.T(lang, "Field", "Feld"), "Enter|"+i18n.T(lang, "Next / Apply", "Weiter / Anwenden"), "Esc|"+back)
-		case netWifiPassword:
-			return s.keyHints("Enter|"+i18n.T(lang, "Connect", "Verbinden"), "Esc|"+back)
 		default:
 			return s.keyHints("↑↓|"+updown, "Enter|"+enter, "Esc|"+back)
 		}

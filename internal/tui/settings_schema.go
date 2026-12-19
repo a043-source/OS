@@ -428,24 +428,41 @@ func allSettingCategories() []settingCategory {
 			},
 		},
 		{
-			key: "store", labelEn: "App Store", labelDe: "App Store", soon: true,
+			key: "store", labelEn: "App Store", labelDe: "App Store",
 			fields: []settingDef{
-				readOnlyDef("store.status", "App Store", "App Store",
-					"The App Store is Coming Soon. No apps are listed, downloaded or installed.",
-					"Der App Store ist bald verfügbar. Es werden keine Apps angezeigt, heruntergeladen oder installiert.",
-					func(*config.Config) string { return "@soon" }),
-				readOnlyDef("store.enabled", "Enable store", "Store aktivieren",
-					"The store stays disabled until the module marketplace is implemented.",
-					"Der Store bleibt deaktiviert, bis der Modul-Marktplatz implementiert ist.",
-					func(*config.Config) string { return "@no_soon" }),
-				readOnlyDef("store.repository", "Repository", "Repository",
-					"Reserved GitHub repository for the future module catalog. It is not contacted yet.",
-					"Reserviertes GitHub-Repository für den künftigen Modulkatalog. Es wird noch nicht kontaktiert.",
-					func(c *config.Config) string { return c.Store.Repository }),
-				readOnlyDef("store.index_path", "Index file", "Indexdatei",
-					"Path of index.json inside the future module repository.",
-					"Pfad der index.json im künftigen Modul-Repository.",
-					func(c *config.Config) string { return c.Store.IndexPath }),
+				toggleDef("store.enabled", "Enable store", "Store aktivieren",
+					"Lists the public GitHub repositories of the account below that carry the module topic and have a release.",
+					"Zeigt die öffentlichen GitHub-Repositories des unten genannten Kontos, die das Modul-Topic haben und ein Release besitzen.",
+					func(c *config.Config) bool { return c.Store.Enabled },
+					func(c *config.Config, v bool) { c.Store.Enabled = v }),
+				textDef("store.github_account", "GitHub account", "GitHub-Konto",
+					"Modules are searched in the public repositories of this GitHub account.",
+					"Module werden in den öffentlichen Repositories dieses GitHub-Kontos gesucht.",
+					func(c *config.Config) string { return c.Store.GitHubAccount },
+					func(c *config.Config, v string) { c.Store.GitHubAccount = v },
+					func(lang, raw string) (string, string) {
+						v := strings.TrimSpace(raw)
+						if v == "" || len(v) > 39 || strings.ContainsAny(v, " /\\") {
+							return "", i18n.T(lang, "Enter a GitHub user name, for example a043-source", "Gib einen GitHub-Benutzernamen ein, zum Beispiel a043-source")
+						}
+						return v, ""
+					}),
+				textDef("store.github_topic", "Module topic", "Modul-Topic",
+					"Only repositories with this GitHub topic are listed in the App Store.",
+					"Nur Repositories mit diesem GitHub-Topic erscheinen im App Store.",
+					func(c *config.Config) string { return c.Store.GitHubTopic },
+					func(c *config.Config, v string) { c.Store.GitHubTopic = v },
+					func(lang, raw string) (string, string) {
+						v := strings.ToLower(strings.TrimSpace(raw))
+						if v == "" || strings.ContainsAny(v, " /\\#") {
+							return "", i18n.T(lang, "Enter a GitHub topic, for example module-os", "Gib ein GitHub-Topic ein, zum Beispiel module-os")
+						}
+						return v, ""
+					}),
+				readOnlyDef("store.check_seconds", "Check interval", "Prüfintervall",
+					"The App Store asks GitHub for new modules and updates every 30 seconds.",
+					"Der App Store fragt GitHub alle 30 Sekunden nach neuen Modulen und Updates.",
+					func(c *config.Config) string { return fmt.Sprintf("%ds", c.Store.CheckSeconds) }),
 			},
 		},
 		{

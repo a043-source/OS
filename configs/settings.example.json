@@ -53,10 +53,10 @@
     "auto_check": false
   },
   "store": {
-    "enabled": false,
-    "repository": "https://github.com/USER/REPO",
-    "index_path": "index.json",
-    "refresh_hours": 24
+    "enabled": true,
+    "github_account": "a043-source",
+    "github_topic": "module-os",
+    "check_seconds": 30
   },
   "modules": {
     "log_lines": 200

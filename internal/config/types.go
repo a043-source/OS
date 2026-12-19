@@ -90,13 +90,18 @@ type UpdatesConfig struct {
 	AutoCheck bool   `json:"auto_check"`
 }
 
-// StoreConfig is reserved for the future module marketplace. The prototype
-// rejects enabled=true because the store is Coming Soon.
+// StoreConfig controls the App Store. The store lists the public GitHub
+// repositories of GitHubAccount that carry GitHubTopic and have a release.
 type StoreConfig struct {
-	Enabled      bool   `json:"enabled"`
-	Repository   string `json:"repository"`
-	IndexPath    string `json:"index_path"`
-	RefreshHours int    `json:"refresh_hours"`
+	Enabled       bool   `json:"enabled"`
+	GitHubAccount string `json:"github_account"`
+	GitHubTopic   string `json:"github_topic"`
+	CheckSeconds  int    `json:"check_seconds"`
+	// Repository, IndexPath and RefreshHours are kept so older settings files
+	// still load. The App Store no longer uses a single index file.
+	Repository   string `json:"repository,omitempty"`
+	IndexPath    string `json:"index_path,omitempty"`
+	RefreshHours int    `json:"refresh_hours,omitempty"`
 }
 
 // ModulesConfig controls installed-module presentation.
