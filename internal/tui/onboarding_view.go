@@ -218,7 +218,7 @@ func (m *OnboardingModel) welcomeBody(innerW, innerH int, lang string) string {
 	features := []string{
 		i18n.T(lang, "Network  -  wired or wireless, verified automatically", "Netzwerk  -  kabelgebunden oder kabellos, automatisch geprüft"),
 		i18n.T(lang, "Settings  -  every option saved and applied for real", "Einstellungen  -  jede Option wird wirklich gespeichert und angewendet"),
-		i18n.T(lang, "Modules  -  prepared for a future app store", "Module  -  vorbereitet für einen künftigen App Store"),
+		i18n.T(lang, "App Store  -  install modules from GitHub releases", "App Store  -  Module aus GitHub-Releases installieren"),
 	}
 	buttonLabel := i18n.T(lang, "Start setup", "Einrichtung starten")
 	button := centerANSI(s.selected("  "+buttonLabel+"  "), innerW)

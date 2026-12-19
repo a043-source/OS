@@ -96,6 +96,7 @@ type MainModel struct {
 	ifacesErr      error
 	ifacesLoading  bool
 	lastIfaceStart time.Time
+	wifiPrepareAt  time.Time
 	modules        []modules.Module
 	moduleIssues   []error
 
@@ -165,7 +166,8 @@ func (m *MainModel) Init() tea.Cmd {
 	m.lastSnapStart = time.Now()
 	m.ifacesLoading = true
 	m.lastIfaceStart = time.Now()
-	cmds := []tea.Cmd{m.nextTick(), m.collectSnapshotCmd(), m.fetchIfacesCmd()}
+	m.wifiPrepareAt = time.Now()
+	cmds := []tea.Cmd{m.nextTick(), m.collectSnapshotCmd(), m.prepareNetworkCmd()}
 	if m.cfg.Interface.Animations {
 		cmds = append(cmds, m.idleTickCmd())
 	}
@@ -184,6 +186,34 @@ func (m *MainModel) fetchIfacesCmd() tea.Cmd {
 			return ifacesMsg{err: errors.New("network service is not available")}
 		}
 		ifaces, err := svc.Interfaces(context.Background())
+		return ifacesMsg{ifaces: ifaces, err: err}
+	}
+}
+
+// hasWifiInterface reports whether the last interface refresh listed a Wi-Fi
+// adapter.
+func (m *MainModel) hasWifiInterface() bool {
+	for _, iface := range m.ifaces {
+		if iface.Type == "wifi" {
+			return true
+		}
+	}
+	return false
+}
+
+// prepareNetworkCmd brings the Wi-Fi hardware up (driver module, rfkill,
+// radio switch, NetworkManager) before reading the interface list. Without
+// this the first boot shows no usable Wi-Fi until the Network or Settings
+// screen is opened, because only that screen ran the preparation.
+func (m *MainModel) prepareNetworkCmd() tea.Cmd {
+	svc := m.env.Network
+	return func() tea.Msg {
+		if svc == nil {
+			return ifacesMsg{err: errors.New("network service is not available")}
+		}
+		ctx := context.Background()
+		svc.PrepareWifi(ctx)
+		ifaces, err := svc.Interfaces(ctx)
 		return ifacesMsg{ifaces: ifaces, err: err}
 	}
 }
@@ -232,7 +262,13 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 		if !m.ifacesLoading && due(m.lastIfaceStart) {
 			m.ifacesLoading = true
 			m.lastIfaceStart = time.Now()
-			cmds = append(cmds, m.fetchIfacesCmd())
+			// Keep trying to bring Wi-Fi up after boot until an adapter is listed.
+			if !m.hasWifiInterface() && (m.wifiPrepareAt.IsZero() || time.Since(m.wifiPrepareAt) >= 10*time.Second) {
+				m.wifiPrepareAt = time.Now()
+				cmds = append(cmds, m.prepareNetworkCmd())
+			} else {
+				cmds = append(cmds, m.fetchIfacesCmd())
+			}
 		}
 		if m.storeDue() {
 			if cmd := m.startStoreCheck(); cmd != nil {

@@ -23,7 +23,7 @@ FIRMWARE_SET=0
 
 usage() {
 	cat <<'EOF'
-Boot the OldPC2Cloud ISO in QEMU (real virtual machine, not an emulation of the app).
+Boot the OldPC2Cloud ISO in QEMU (real virtual machine).
 
 Usage:
   scripts/test-vm.sh [options] [path/to/oldpc2cloud.iso]

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=OldPC2Cloud
+Description=OldPC2Cloud boot screen with an animated loading bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/oldpc2cloud
+ScriptFile=/usr/share/plymouth/themes/oldpc2cloud/oldpc2cloud.script

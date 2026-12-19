@@ -16,9 +16,11 @@ import (
 // interface.
 //
 // A plain Linux text console (TERM=linux on tty1) does not send mouse escape
-// sequences. There the keyboard works as before and no ball appears; the
-// ball needs a terminal with mouse reporting (SSH client, xterm, Konsole,
-// Windows Terminal, a serial console with a mouse-aware terminal, ...).
+// sequences. There the program reads the mouse directly from /dev/input/mice
+// (see console_mouse.go) and feeds the same mouse events into the interface,
+// so the ball and clicks also work on the real PC console. Terminals with
+// mouse reporting (SSH client, xterm, Konsole, Windows Terminal, ...) use the
+// terminal mouse protocol as before.
 
 // mouseState keeps the last pointer cell. The zero value means "pointer
 // unknown": no ball is drawn until the terminal reports the pointer once.

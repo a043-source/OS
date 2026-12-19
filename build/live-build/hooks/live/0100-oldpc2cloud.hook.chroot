@@ -43,6 +43,19 @@ set -- /usr/share/oldpc2cloud/themes/*.json
 [ -f "$1" ] || fail "no theme files found in /usr/share/oldpc2cloud/themes"
 theme_count=$#
 
+PLYMOUTH_THEME=oldpc2cloud
+PLYMOUTH_DIR="/usr/share/plymouth/themes/$PLYMOUTH_THEME"
+[ -x /usr/sbin/plymouthd ] || fail "/usr/sbin/plymouthd is missing; add plymouth to the package list"
+[ -x /usr/bin/plymouth ] || fail "/usr/bin/plymouth is missing; add plymouth to the package list"
+[ -f "$PLYMOUTH_DIR/$PLYMOUTH_THEME.plymouth" ] || fail "$PLYMOUTH_DIR/$PLYMOUTH_THEME.plymouth is missing"
+[ -f "$PLYMOUTH_DIR/$PLYMOUTH_THEME.script" ] || fail "$PLYMOUTH_DIR/$PLYMOUTH_THEME.script is missing"
+set -- /usr/lib/*/plymouth/script.so
+[ -f "$1" ] || fail "the Plymouth script theme plugin is missing"
+set -- /usr/lib/*/plymouth/label-freetype.so
+[ -f "$1" ] || fail "the Plymouth label plugin is missing; add plymouth-themes to the package list"
+set -- /usr/lib/systemd/system/plymouth-start.service
+[ -f "$1" ] || fail "$1 is missing"
+
 # ---------------------------------------------------------------------------
 # 2. Create runtime directories and fix permissions.
 # ---------------------------------------------------------------------------
@@ -65,6 +78,32 @@ cat > /etc/systemd/journald.conf.d/oldpc2cloud.conf <<'EOF'
 Storage=persistent
 EOF
 chmod 0644 /etc/systemd/journald.conf.d/oldpc2cloud.conf
+
+# /dev/input/mice provides the white pointer ball on the local text console.
+install -d -m 0755 /etc/modules-load.d
+cat > /etc/modules-load.d/oldpc2cloud-input.conf <<'EOF'
+# OldPC2Cloud: console mouse device for the on-screen pointer.
+mousedev
+EOF
+chmod 0644 /etc/modules-load.d/oldpc2cloud-input.conf
+
+# ---------------------------------------------------------------------------
+# 2b. Select the OldPC2Cloud Plymouth boot screen (animated loading bar).
+#     Plymouth starts from the initramfs because the kernel command line has
+#     "splash"; plymouth-quit.service ends it before oldpc2cloud.service.
+# ---------------------------------------------------------------------------
+chmod 0644 "$PLYMOUTH_DIR/$PLYMOUTH_THEME.plymouth" "$PLYMOUTH_DIR/$PLYMOUTH_THEME.script"
+install -d -m 0755 /etc/plymouth /etc/systemd/system/sysinit.target.wants
+ln -sfn /usr/lib/systemd/system/plymouth-start.service /etc/systemd/system/sysinit.target.wants/plymouth-start.service
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+	plymouth-set-default-theme "$PLYMOUTH_THEME" >/dev/null 2>&1 || true
+fi
+if ! grep -q '^[[:space:]]*Theme[[:space:]]*=[[:space:]]*oldpc2cloud' /etc/plymouth/plymouthd.conf 2>/dev/null; then
+	printf '[Daemon]\nTheme=%s\n' "$PLYMOUTH_THEME" > /etc/plymouth/plymouthd.conf
+fi
+chmod 0644 /etc/plymouth/plymouthd.conf
+grep -q '^[[:space:]]*Theme[[:space:]]*=[[:space:]]*oldpc2cloud' /etc/plymouth/plymouthd.conf \
+	|| fail "plymouthd.conf does not select the oldpc2cloud theme"
 
 # ---------------------------------------------------------------------------
 # 3. Enable OldPC2Cloud and per-boot SSH host-key generation.
@@ -115,4 +154,5 @@ fi
 say "Installed OldPC2Cloud app, settings, startup sound and $theme_count theme(s)."
 say "Enabled oldpc2cloud.service and oldpc2cloud-ssh-hostkeys.service."
 say "Masked gettys, autovt, live-config and Ctrl+Alt+Del reboot; SSH is disabled by default."
+say "Selected Plymouth theme $PLYMOUTH_THEME (animated loading bar) and enabled the console mouse device."
 say "Enabled console-setup.service for the larger console font and persistent journald logs."

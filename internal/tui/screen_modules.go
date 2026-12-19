@@ -731,8 +731,8 @@ func (m *MainModel) renderModuleList(w, h int, preview bool, lang string) string
 			"",
 		}
 		text := i18n.T(lang,
-			"Modules will be installable from the App Store (Coming Soon). No demo modules are shipped and nothing is simulated here.",
-			"Module werden sich über den App Store (bald verfügbar) installieren lassen. Es sind keine Demo-Module enthalten und nichts wird simuliert.")
+			"Open the App Store to install modules from GitHub releases. No demo modules are shipped and nothing is simulated here.",
+			"Öffne den App Store, um Module aus GitHub-Releases zu installieren. Es sind keine Demo-Module enthalten und nichts wird simuliert.")
 		for _, l := range wrapText(text, w-6) {
 			lines = append(lines, "  "+s.muted().Render(l))
 		}

@@ -1,7 +1,10 @@
 [Unit]
 Description=OldPC2Cloud Server OS Console
-After=local-fs.target systemd-udev-trigger.service systemd-modules-load.service NetworkManager.service sound.target
-Wants=NetworkManager.service sound.target
+# Start at the same time as NetworkManager (the interface reports it when it
+# is ready), but end the Plymouth boot splash first so the console takes over
+# tty1 directly after the loading bar.
+After=local-fs.target systemd-udev-trigger.service systemd-modules-load.service sound.target plymouth-quit.service
+Wants=NetworkManager.service sound.target plymouth-quit.service
 Conflicts=getty@tty1.service
 Before=getty@tty1.service
 # Never stop retrying the console UI: there is no shell to fall back to.

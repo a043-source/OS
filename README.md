@@ -12,9 +12,10 @@ Das Projekt ist ein Prototyp.
 - Übersicht über CPU, Speicher, Festplatten, Netzwerk und Laufzeit.
 - LAN und WLAN einrichten und die Internetverbindung prüfen.
 - Einstellungen für Design, Ton, Sprache und System.
+- App Store: Module aus GitHub-Releases installieren und aktualisieren.
 - Module verwalten, neu starten und herunterfahren.
 
-Der App Store und automatische Updates sind noch nicht fertig.
+Automatische System-Updates sind noch nicht fertig.
 
 ## Voraussetzungen
 

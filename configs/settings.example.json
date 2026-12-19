@@ -2,20 +2,20 @@
   "config_version": 2,
   "system": {
     "name": "OldPC2Cloud",
-    "hostname": "oldpc-server",
+    "hostname": "server",
     "language": "en-US",
     "timezone": "UTC",
     "keyboard_layout": "us"
   },
   "boot": {
     "show_logo": true,
-    "startup_delay": 1,
+    "startup_delay": 10,
     "start_on_boot": true
   },
   "sound": {
     "enabled": true,
     "startup": {
-      "enabled": true,
+      "enabled": false,
       "file": "/usr/share/oldpc2cloud/sounds/startup.wav",
       "volume": 70
     }
@@ -26,13 +26,13 @@
     "animations": true,
     "show_clock": true,
     "show_system_stats": true,
-    "refresh_interval_seconds": 2
+    "refresh_interval_seconds": 1
   },
   "network": {
     "dhcp": true,
     "wifi_enabled": true,
     "ethernet_enabled": true,
-    "connectivity_check_url": "http://deb.debian.org/debian/README",
+    "connectivity_check_url": "http://www.google.com",
     "dns": [
       "9.9.9.9",
       "1.1.1.1"

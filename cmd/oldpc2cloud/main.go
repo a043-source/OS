@@ -102,6 +102,11 @@ func main() {
 	logger.Info("OldPC2Cloud starting", "version", version, "root", p.Root, "preview", p.IsAltRoot())
 	app := tui.NewApp(env)
 	program := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseAllMotion())
+	if !p.IsAltRoot() {
+		// The local text console has no terminal mouse protocol. Read the real
+		// mouse device so the white pointer ball and clicks work on tty1.
+		go tui.WatchConsoleMouse(func(msg tea.Msg) { program.Send(msg) })
+	}
 	if _, err := program.Run(); err != nil {
 		logger.Error("interface stopped with an error", "error", err.Error())
 		fmt.Fprintln(os.Stderr, "OldPC2Cloud interface error:", err)

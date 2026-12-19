@@ -75,7 +75,7 @@ HOST_APT_PACKAGES=(
 # live-boot use a persistence partition on the USB stick when one exists
 # (partition label "persistence" with persistence.conf containing "/ union");
 # without such a partition the image boots as a normal live system.
-readonly BOOTAPPEND_LIVE="boot=live quiet loglevel=3 console=tty1 live-config.nocomponents noautologin persistence"
+readonly BOOTAPPEND_LIVE="boot=live quiet loglevel=3 splash console=tty1 live-config.nocomponents noautologin persistence"
 readonly BOOTAPPEND_FAILSAFE="${BOOTAPPEND_LIVE} noapic noapm nodma nomce nolapic nomodeset nosmp vga=normal"
 
 # ---------------------------------------------------------------------------
@@ -338,6 +338,8 @@ run_checks() {
 		build/live-build/package-lists/oldpc2cloud.list.chroot \
 		build/live-build/hooks/live/0100-oldpc2cloud.hook.chroot \
 		build/live-build/hooks/live/0200-oldpc2cloud-kernel.hook.chroot \
+		build/live-build/includes.chroot/usr/share/plymouth/themes/oldpc2cloud/oldpc2cloud.plymouth \
+		build/live-build/includes.chroot/usr/share/plymouth/themes/oldpc2cloud/oldpc2cloud.script \
 		build/live-build/includes.chroot/etc/default/keyboard \
 		build/live-build/includes.chroot/etc/default/console-setup \
 		build/live-build/bootloaders/isolinux/isolinux.cfg \

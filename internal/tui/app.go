@@ -35,6 +35,12 @@ type App struct {
 	styles Styles
 
 	mouse mouseState
+	// ptrX and ptrY are the last known pointer cell from the terminal mouse
+	// protocol or the console mouse device. consoleLeft is the last left
+	// button state read from /dev/input/mice.
+	ptrX, ptrY  int
+	ptrVisible  bool
+	consoleLeft bool
 
 	cfg  *config.Config
 	ob   *OnboardingModel
@@ -150,6 +156,7 @@ func (a *App) enterMain(cfg *config.Config, state *onboarding.State) {
 	a.ob = nil
 	a.main = newMainModel(a.env, cfg)
 	a.phase = phaseMain
+	a.consoleLeft = false
 	attrs := []any{"hostname", cfg.System.Hostname}
 	if state != nil {
 		attrs = append(attrs, "admin", state.AdminUsername)
@@ -162,6 +169,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
+		w, h := safeSize(msg.Width, msg.Height)
+		a.ptrX = clampCell(a.ptrX, w-1)
+		a.ptrY = clampCell(a.ptrY, h-1)
 		switch a.phase {
 		case phaseOnboarding:
 			if a.ob != nil {
@@ -196,12 +206,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.ob != nil {
 			a.phase = phaseOnboarding
 			a.env.logger().Info("showing first-boot onboarding")
-			return a, a.ob.Init()
+			return a, tea.Batch(a.ob.Init(), a.revealPointer())
 		}
 		if a.main != nil {
 			a.phase = phaseMain
 			a.env.logger().Info("entering main interface")
-			return a, a.main.Init()
+			return a, tea.Batch(a.main.Init(), a.revealPointer())
 		}
 		return a, nil
 
@@ -209,7 +219,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil && msg.cfg != nil {
 			state := msg.state
 			a.enterMain(msg.cfg, &state)
-			return a, a.main.Init()
+			return a, tea.Batch(a.main.Init(), a.revealPointer())
 		}
 		if a.ob != nil {
 			return a, a.ob.Update(msg)
@@ -218,6 +228,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseMsg:
 		ev := tea.MouseEvent(msg)
+		a.ptrX, a.ptrY, a.ptrVisible = ev.X, ev.Y, true
 		switch a.phase {
 		case phaseOnboarding:
 			if a.ob != nil {
@@ -235,6 +246,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, a.updateErrorMouse(msg)
 		}
 		return a, nil
+
+	case ConsoleMouseMsg:
+		return a, a.handleConsoleMouse(msg)
 
 	case tea.KeyMsg:
 		key := msg.String()
@@ -273,6 +287,75 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return a, nil
+}
+
+// clampCell limits a pointer coordinate to the screen.
+func clampCell(v, max int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > max {
+		return max
+	}
+	return v
+}
+
+// handleConsoleMouse moves the pointer ball for mouse packets read from the
+// Linux console mouse device and turns left clicks into the same events the
+// terminal mouse protocol sends.
+func (a *App) handleConsoleMouse(msg ConsoleMouseMsg) tea.Cmd {
+	w, h := safeSize(a.width, a.height)
+	if msg.Ready {
+		if !a.ptrVisible {
+			a.ptrX, a.ptrY = w/2, h/2
+			a.ptrVisible = true
+		}
+		return a.sendPointer(tea.MouseActionMotion, tea.MouseButtonNone)
+	}
+	var cmd tea.Cmd
+	if msg.DX != 0 || msg.DY != 0 {
+		if !a.ptrVisible {
+			a.ptrX, a.ptrY = w/2, h/2
+			a.ptrVisible = true
+		}
+		a.ptrX = clampCell(a.ptrX+msg.DX, w-1)
+		a.ptrY = clampCell(a.ptrY+msg.DY, h-1)
+		cmd = a.sendPointer(tea.MouseActionMotion, tea.MouseButtonNone)
+	}
+	if msg.Left != a.consoleLeft {
+		a.consoleLeft = msg.Left
+		if !a.ptrVisible {
+			a.ptrX, a.ptrY = w/2, h/2
+			a.ptrVisible = true
+		}
+		action := tea.MouseActionRelease
+		if msg.Left {
+			action = tea.MouseActionPress
+		}
+		c := a.sendPointer(action, tea.MouseButtonLeft)
+		if c != nil {
+			cmd = c
+		}
+	}
+	return cmd
+}
+
+// sendPointer sends one synthetic mouse event at the current pointer cell to
+// the active screen. It returns nil when the pointer is not visible or the
+// screen ignores the event.
+func (a *App) sendPointer(action tea.MouseAction, button tea.MouseButton) tea.Cmd {
+	if !a.ptrVisible {
+		return nil
+	}
+	ev := tea.MouseEvent{X: a.ptrX, Y: a.ptrY, Action: action, Button: button}
+	_, cmd := a.Update(tea.MouseMsg(ev))
+	return cmd
+}
+
+// revealPointer shows the pointer ball on a freshly opened screen without
+// waiting for the next mouse movement.
+func (a *App) revealPointer() tea.Cmd {
+	return a.sendPointer(tea.MouseActionMotion, tea.MouseButtonNone)
 }
 
 func (a *App) updateErrorKey(msg tea.KeyMsg) tea.Cmd {

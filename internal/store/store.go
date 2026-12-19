@@ -1,7 +1,8 @@
-// Package store contains the module marketplace foundation. The App Store UI
-// is Coming Soon; this package defines the repository index format, a real
-// GitHub raw-index fetcher, validation, dependency resolution and update
-// detection so a future release can enable the store without redesign.
+// Package store contains the module marketplace code. The App Store uses
+// github.go to find public repositories with the module topic and their latest
+// release. This file defines the older repository index format, a real GitHub
+// raw-index fetcher, validation, dependency resolution and update detection
+// that is kept for compatibility.
 package store
 
 import (

@@ -1,6 +1,12 @@
 # OldPC2Cloud runtime package list (no desktop environment).
 # Live-build adds the kernel, live-boot, systemd and base system on its own.
 
+# Boot animation: Plymouth shows the OldPC2Cloud loading bar from the
+# initramfs until the console interface takes over tty1. plymouth-themes
+# brings the label plugin and fonts needed to draw text in the splash.
+plymouth
+plymouth-themes
+
 # Core system tools used by the TUI and its host integrations
 systemd
 dbus

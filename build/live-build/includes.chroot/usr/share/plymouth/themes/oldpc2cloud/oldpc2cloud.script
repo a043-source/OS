@@ -1,0 +1,65 @@
+# OldPC2Cloud boot screen: black background, white title and a moving loading
+# bar. Only text images are used, so the theme needs no image files and runs
+# with the script plugin that ships in Debian's plymouth package.
+
+Window.SetBackgroundTopColor (0, 0, 0);
+Window.SetBackgroundBottomColor (0, 0, 0);
+
+# Title, scaled up so it stays readable on high-resolution screens.
+title_image = Image.Text ("OldPC2Cloud", 1, 1, 1, 1);
+title_image = title_image.Scale (title_image.GetWidth () * 3, title_image.GetHeight () * 3);
+title_sprite = Sprite (title_image);
+title_sprite.SetX (Math.Int (Window.GetWidth () / 2 - title_image.GetWidth () / 2));
+title_sprite.SetY (Math.Int (Window.GetHeight () / 2 - title_image.GetHeight () * 2));
+
+# Subtitle under the title.
+subtitle_image = Image.Text ("Starting up ...", 0.7, 0.7, 0.7, 1);
+subtitle_sprite = Sprite (subtitle_image);
+subtitle_sprite.SetX (Math.Int (Window.GetWidth () / 2 - subtitle_image.GetWidth () / 2));
+subtitle_sprite.SetY (Math.Int (Window.GetHeight () / 2 - subtitle_image.GetHeight () / 2));
+
+# Loading bar: 32 cells wide; a block of 8 cells moves through it from left to
+# right and starts again. The bar is redrawn only when its text changes.
+bar_cells = 32;
+bar_block = 8;
+frame = 0;
+last_bar = "";
+bar_sprite = Sprite ();
+bar_sprite.SetZ (10);
+
+fun make_bar (pos)
+{
+    local.text = "";
+    local.i = 0;
+    while (i < bar_cells)
+    {
+        if (i >= pos && i < pos + bar_block)
+        {
+            local.text = text + "#";
+        }
+        else
+        {
+            local.text = text + "-";
+        }
+        local.i = i + 1;
+    }
+    return "[" + text + "]";
+}
+
+fun refresh_callback ()
+{
+    frame = frame + 1;
+    pos = Math.Int (frame / 3) % (bar_cells - bar_block + 1);
+    text = make_bar (pos);
+    if (text != last_bar)
+    {
+        last_bar = text;
+        bar_image = Image.Text (text, 1, 1, 1, 1);
+        bar_image = bar_image.Scale (bar_image.GetWidth () * 2, bar_image.GetHeight () * 2);
+        bar_sprite.SetImage (bar_image);
+        bar_sprite.SetX (Math.Int (Window.GetWidth () / 2 - bar_image.GetWidth () / 2));
+        bar_sprite.SetY (Math.Int (Window.GetHeight () / 2 + bar_image.GetHeight () * 2));
+    }
+}
+
+Plymouth.SetRefreshFunction (refresh_callback);
