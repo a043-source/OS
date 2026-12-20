@@ -406,6 +406,88 @@ func TestStatusAndServiceLifecycle(t *testing.T) {
 	}
 }
 
+// rawOutputRunner returns collapsed output from Run (like ExecRunner.Run)
+// and readable lines from RunRaw. It checks that Status and Logs use the raw
+// output path.
+type rawOutputRunner struct {
+	*testutil.FakeRunner
+	raw map[string]string
+}
+
+func (r *rawOutputRunner) RunRaw(ctx context.Context, name string, args ...string) (string, error) {
+	return r.raw[name], nil
+}
+
+func TestStatusAndLogsUseRawOutput(t *testing.T) {
+	p := paths.New(t.TempDir())
+	fake := &testutil.FakeRunner{Handler: func(name string, args []string, input []byte) (string, error) {
+		if name == "systemctl" {
+			return "LoadState=loaded ActiveState=active SubState=running UnitFileState=enabled", nil
+		}
+		return "line one line two", nil
+	}}
+	runner := &rawOutputRunner{
+		FakeRunner: fake,
+		raw: map[string]string{
+			"systemctl":  "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n",
+			"journalctl": "line one\nline two\n",
+		},
+	}
+	mgr := NewManager(runner, p, "0.1.0", 5)
+	installUnit(t, p, "alpha")
+	mod := Module{Manifest: manifestFor("alpha", "Alpha", "1.0.0"), Unit: "oldpc2cloud-module-alpha.service", UnitPath: p.ModuleUnitFile("alpha"), UnitInstalled: true}
+	st, err := mgr.Status(context.Background(), mod)
+	if err != nil || st.LoadState != "loaded" || st.ActiveState != "active" || st.SubState != "running" || st.UnitFileState != "enabled" {
+		t.Errorf("Status = %+v, %v", st, err)
+	}
+	logs, err := mgr.Logs(context.Background(), mod, 50)
+	if err != nil || logs != "line one\nline two\n" {
+		t.Errorf("Logs = %q, %v", logs, err)
+	}
+}
+
+func TestUninstallForUpdateKeepsState(t *testing.T) {
+	p := paths.New(t.TempDir())
+	runner := &testutil.FakeRunner{}
+	mgr := NewManager(runner, p, "0.1.0", 5)
+	writeModule(t, p, "file-cloud", manifestFor("file-cloud", "File Cloud", "1.0.0"), map[string]string{"bin/file-cloud": "data"})
+	installUnit(t, p, "file-cloud")
+	stateDir := filepath.Join(p.ModuleStateDir(), "file-cloud")
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, "config.json"), []byte(`{"x":1}`), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	mods, issues := mgr.Scan()
+	if len(issues) != 0 || len(mods) != 1 {
+		t.Fatalf("setup scan: mods=%v issues=%v", mods, issues)
+	}
+	if err := mgr.UninstallForUpdate(context.Background(), mods[0]); err != nil {
+		t.Fatalf("UninstallForUpdate: %v", err)
+	}
+	if _, err := os.Stat(mods[0].Dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("module dir still exists: %v", err)
+	}
+	if _, err := os.Stat(mods[0].UnitPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("module unit still exists: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(stateDir, "config.json")); err != nil || string(data) != `{"x":1}` {
+		t.Errorf("state config lost: %q, %v", data, err)
+	}
+	var got []string
+	for _, c := range runner.Calls() {
+		got = append(got, c.Name+" "+strings.Join(c.Args, " "))
+	}
+	want := []string{
+		"systemctl disable --now oldpc2cloud-module-file-cloud.service",
+		"systemctl daemon-reload",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("update uninstall calls = %v, want %v", got, want)
+	}
+}
+
 func TestModuleConfigEnsureReadAndSafety(t *testing.T) {
 	p := paths.New(t.TempDir())
 	runner := &testutil.FakeRunner{}

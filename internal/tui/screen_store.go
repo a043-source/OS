@@ -208,10 +208,10 @@ func (m *MainModel) startStoreInstall(repo store.ModuleRepo) tea.Cmd {
 		// live system's RAM disk does not fill up.
 		defer os.Remove(pkg.Path)
 		if updating {
-			// Remove the old module files first; the user's configuration in
-			// the state directory is removed too because Uninstall does that,
-			// then the install recreates it from the new defaults.
-			if err := manager.Uninstall(ctx, installed); err != nil {
+			// Remove the old module files and unit first, but keep the state
+			// directory so configuration, users and uploaded files survive
+			// the update.
+			if err := manager.UninstallForUpdate(ctx, installed); err != nil {
 				return storeInstallMsg{repo: repoCopy, err: fmt.Errorf("update: %w", err)}
 			}
 		}
