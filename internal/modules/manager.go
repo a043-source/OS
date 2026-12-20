@@ -156,7 +156,7 @@ func (m *Manager) Status(ctx context.Context, mod Module) (ServiceState, error) 
 	}
 	cctx, cancel := m.context(ctx)
 	defer cancel()
-	out, err := m.Runner.Run(cctx, "systemctl", "show", mod.Unit,
+	out, err := sysrun.RunRawOutput(cctx, m.Runner, "systemctl", "show", mod.Unit,
 		"--property=LoadState,ActiveState,SubState,UnitFileState", "--no-pager")
 	if err != nil {
 		return ServiceState{}, fmt.Errorf("query %s status: %w", mod.Unit, err)
@@ -252,7 +252,7 @@ func (m *Manager) Logs(ctx context.Context, mod Module, lines int) (string, erro
 	}
 	cctx, cancel := m.context(ctx)
 	defer cancel()
-	out, err := m.Runner.Run(cctx, "journalctl", "-u", mod.Unit, "-n", fmt.Sprintf("%d", lines), "--no-pager")
+	out, err := sysrun.RunRawOutput(cctx, m.Runner, "journalctl", "-u", mod.Unit, "-n", fmt.Sprintf("%d", lines), "--no-pager")
 	if err != nil {
 		return out, fmt.Errorf("read module logs: %w", err)
 	}
@@ -305,6 +305,16 @@ func (m *Manager) ReadConfig(mod Module) ([]byte, error) {
 // state directory. This is destructive; callers must ask for confirmation.
 // Only OldPC2Cloud-managed paths for the validated module ID are removed.
 func (m *Manager) Uninstall(ctx context.Context, mod Module) error {
+	return m.uninstall(ctx, mod, true)
+}
+
+// UninstallForUpdate removes the unit and packaged files for an update but
+// keeps the state directory with configuration, users and uploaded files.
+func (m *Manager) UninstallForUpdate(ctx context.Context, mod Module) error {
+	return m.uninstall(ctx, mod, false)
+}
+
+func (m *Manager) uninstall(ctx context.Context, mod Module, removeState bool) error {
 	if !moduleIDPattern.MatchString(mod.ID) {
 		return fmt.Errorf("invalid module id %q", mod.ID)
 	}
@@ -331,8 +341,10 @@ func (m *Manager) Uninstall(ctx context.Context, mod Module) error {
 	if err := os.RemoveAll(modDir); err != nil {
 		return fmt.Errorf("remove module files: %w", err)
 	}
-	if err := os.RemoveAll(stateDir); err != nil {
-		return fmt.Errorf("remove module configuration: %w", err)
+	if removeState {
+		if err := os.RemoveAll(stateDir); err != nil {
+			return fmt.Errorf("remove module configuration: %w", err)
+		}
 	}
 	cctx, cancel := m.context(ctx)
 	defer cancel()
