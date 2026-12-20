@@ -52,6 +52,12 @@ func (p Paths) ConfigFile() string { return p.Host(etcDir + "/settings.json") }
 // SecretsFile stores secret values outside settings.json (mode 0600).
 func (p Paths) SecretsFile() string { return p.Host(etcDir + "/secrets.json") }
 
+// InstallFile records the disk layout of an installed system.
+func (p Paths) InstallFile() string { return p.Host(etcDir + "/install.json") }
+
+// ReleaseFile is the build information staged in the image (release tag).
+func (p Paths) ReleaseFile() string { return p.Host(shareDir + "/release.json") }
+
 // StateDir is the runtime state directory.
 func (p Paths) StateDir() string { return p.Host(stateDir) }
 

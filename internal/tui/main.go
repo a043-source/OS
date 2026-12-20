@@ -25,6 +25,7 @@ const (
 	targetStorage
 	targetSystem
 	targetSettings
+	targetUpdates
 	targetModule
 	targetRestart
 	targetShutdown
@@ -110,6 +111,7 @@ type MainModel struct {
 	mod modulesState
 	sto storageScreenState
 	st  storeState
+	upd updatesState
 
 	mouse mouseState
 }
@@ -275,6 +277,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 				cmds = append(cmds, cmd)
 			}
 		}
+		if cmd := m.updatesTick(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 		cmds = append(cmds, m.nextTick())
 		return tea.Batch(cmds...)
 
@@ -339,6 +344,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 	if handled, cmd := m.updateStoreMsg(msg); handled {
 		return cmd
 	}
+	if handled, cmd := m.updateUpdatesMsg(msg); handled {
+		return cmd
+	}
 	if handled, cmd := m.updateModulesMsg(msg); handled {
 		return cmd
 	}
@@ -368,6 +376,7 @@ func (m *MainModel) menuItems() []menuItem {
 		items = append(items, menuItem{target: targetModule, label: mod.Name, moduleID: mod.ID})
 	}
 	items = append(items,
+		menuItem{target: targetUpdates, label: i18n.T(lang, "Updates", "Aktualisierungen")},
 		menuItem{target: targetRestart, label: i18n.T(lang, "Restart", "Neu starten")},
 		menuItem{target: targetShutdown, label: i18n.T(lang, "Shutdown", "Herunterfahren")},
 	)
@@ -466,6 +475,8 @@ func (m *MainModel) openContent(it menuItem) tea.Cmd {
 	case targetSettings:
 		m.initSettingsState()
 		return nil
+	case targetUpdates:
+		return m.initUpdatesState()
 	case targetNetwork:
 		return m.initNetworkState()
 	case targetModules, targetModule:
@@ -521,6 +532,12 @@ func (m *MainModel) updateContentKey(msg tea.KeyMsg) tea.Cmd {
 		return m.updateStorageKey(msg)
 	case targetAppStore:
 		back, cmd := m.updateStoreKey(msg)
+		if back {
+			m.leaveContent()
+		}
+		return cmd
+	case targetUpdates:
+		back, cmd := m.updateUpdatesKey(msg)
 		if back {
 			m.leaveContent()
 		}
@@ -853,6 +870,8 @@ func (m *MainModel) contentTitle(target menuTarget, moduleID string, lang string
 		return i18n.T(lang, "System Information", "Systeminformationen")
 	case targetSettings:
 		return i18n.T(lang, "Settings", "Einstellungen")
+	case targetUpdates:
+		return i18n.T(lang, "Updates", "Aktualisierungen")
 	}
 	return ""
 }
@@ -883,6 +902,8 @@ func (m *MainModel) renderScreenBody(target menuTarget, moduleID string, innerW,
 		return m.renderStorage(innerW, innerH, preview, lang)
 	case targetSettings:
 		return m.renderSettings(innerW, innerH, preview, lang)
+	case targetUpdates:
+		return m.renderUpdates(innerW, innerH, preview, lang)
 	case targetNetwork:
 		return m.renderNetwork(innerW, innerH, preview, lang)
 	case targetModules:
@@ -935,6 +956,8 @@ func (m *MainModel) footerHints(lang string) string {
 		return m.modulesFooter(lang)
 	case targetAppStore:
 		return m.storeFooter(lang)
+	case targetUpdates:
+		return m.updatesFooter(lang)
 	default:
 		scroll := i18n.T(lang, "Scroll", "Scrollen")
 		back := i18n.T(lang, "Back", "Zurück")

@@ -83,7 +83,11 @@ func TestValidateReportsEveryInvalidField(t *testing.T) {
 		{"ssh port", "security.ssh_port", func(c *Config) { c.Security.SSHPort = 0 }},
 		{"ssh port high", "security.ssh_port", func(c *Config) { c.Security.SSHPort = 70000 }},
 		{"updates channel", "updates.channel", func(c *Config) { c.Updates.Channel = "beta" }},
-		{"updates auto check", "updates.auto_check", func(c *Config) { c.Updates.AutoCheck = true }},
+		{"updates repository empty", "updates.repository", func(c *Config) { c.Updates.Repository = "" }},
+		{"updates repository no slash", "updates.repository", func(c *Config) { c.Updates.Repository = "a043-source" }},
+		{"updates repository path", "updates.repository", func(c *Config) { c.Updates.Repository = "a/b/c" }},
+		{"updates repository dots", "updates.repository", func(c *Config) { c.Updates.Repository = "a/.." }},
+		{"updates repository spaces", "updates.repository", func(c *Config) { c.Updates.Repository = "a/b c" }},
 		{"store account", "store.github_account", func(c *Config) { c.Store.GitHubAccount = "bad account" }},
 		{"store account empty", "store.github_account", func(c *Config) { c.Store.GitHubAccount = "" }},
 		{"store topic", "store.github_topic", func(c *Config) { c.Store.GitHubTopic = "Bad Topic" }},
@@ -136,7 +140,7 @@ func TestLoadBytesRejectsTrailingDataAndWrongRoot(t *testing.T) {
 		[]byte(`null`),
 		[]byte(`{} {}`),
 		[]byte(`{"config_version": 2} trailing`),
-		[]byte(`{"config_version": 3}`),
+		[]byte(`{"config_version": 4}`),
 		[]byte(`{"config_version": "2"}`),
 		[]byte(`{"config_version": -1}`),
 		[]byte(`{"config_version": 2, "system": "not-an-object"}`),
@@ -383,7 +387,7 @@ func TestMigrationV0ToV2AndUnknownPreservation(t *testing.T) {
 	}
 }
 
-func TestMigrationV1ToV2(t *testing.T) {
+func TestMigrationV1ToCurrent(t *testing.T) {
 	v1 := `{
   "config_version": 1,
   "system": {"hostname": "v1-box"},
@@ -395,11 +399,54 @@ func TestMigrationV1ToV2(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadBytes v1: %v", err)
 	}
-	if cfg.ConfigVersion != 2 || cfg.Sound.Startup.File != "/tmp/a.wav" || cfg.Sound.Startup.Volume != 55 || !cfg.Sound.Startup.Enabled {
+	if cfg.ConfigVersion != CurrentVersion || cfg.Sound.Startup.File != "/tmp/a.wav" || cfg.Sound.Startup.Volume != 55 || !cfg.Sound.Startup.Enabled {
 		t.Errorf("v1 sound migration failed: %+v", cfg.Sound)
 	}
 	if cfg.Store.Repository != "https://github.com/owner/repo" || !cfg.Interface.ShowSystemStats || cfg.Interface.Theme != "light" || cfg.System.Hostname != "v1-box" {
 		t.Errorf("v1 migration failed: %+v %+v %+v", cfg.Store, cfg.Interface, cfg.System)
+	}
+	if !cfg.Updates.AutoCheck || cfg.Updates.Repository != DefaultUpdateRepository {
+		t.Errorf("v1 migration did not enable updates: %+v", cfg.Updates)
+	}
+}
+
+func TestMigrationV2ToV3EnablesAutomaticUpdates(t *testing.T) {
+	v2 := `{
+  "config_version": 2,
+  "system": {"hostname": "v2-box"},
+  "updates": {"channel": "stable", "auto_check": false},
+  "future_top": {"keep": true}
+}`
+	cfg, err := LoadBytes([]byte(v2))
+	if err != nil {
+		t.Fatalf("LoadBytes v2: %v", err)
+	}
+	if cfg.ConfigVersion != CurrentVersion {
+		t.Errorf("version = %d, want %d", cfg.ConfigVersion, CurrentVersion)
+	}
+	if !cfg.Updates.AutoCheck || cfg.Updates.Repository != DefaultUpdateRepository || cfg.Updates.Channel != "stable" {
+		t.Errorf("updates after v2->v3 migration = %+v", cfg.Updates)
+	}
+	if cfg.System.Hostname != "v2-box" {
+		t.Errorf("hostname = %q", cfg.System.Hostname)
+	}
+	// A v2 file may already carry a repository; it must be kept.
+	v2custom := `{"config_version": 2, "updates": {"channel": "stable", "auto_check": false, "repository": "owner/repo"}}`
+	cfg, err = LoadBytes([]byte(v2custom))
+	if err != nil {
+		t.Fatalf("LoadBytes v2 custom: %v", err)
+	}
+	if cfg.Updates.Repository != "owner/repo" || !cfg.Updates.AutoCheck {
+		t.Errorf("custom repository lost: %+v", cfg.Updates)
+	}
+}
+
+func TestValidateAcceptsAutomaticUpdates(t *testing.T) {
+	c := Default()
+	c.Updates.AutoCheck = true
+	c.Updates.Repository = "a043-source/OS"
+	if err := Validate(c); err != nil {
+		t.Fatalf("automatic updates rejected: %v", err)
 	}
 }
 

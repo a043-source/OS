@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -102,18 +101,18 @@ func newFixtureCollector(t *testing.T) (*Collector, string) {
 		cpuSampleDelay:  0,
 		previousCPU:     cpuSample{total: 1000, idle: 800},
 		havePreviousCPU: true,
-		statfs: func(path string, buf *syscall.Statfs_t) error {
+		statfs: func(path string, buf *statfsT) error {
 			switch path {
 			case "/":
-				*buf = syscall.Statfs_t{Blocks: 1000, Bfree: 400, Bavail: 350, Bsize: 4096}
+				*buf = statfsT{Blocks: 1000, Bfree: 400, Bavail: 350, Bsize: 4096}
 			case "/run":
-				*buf = syscall.Statfs_t{Blocks: 50, Bfree: 49, Bavail: 49, Bsize: 4096}
+				*buf = statfsT{Blocks: 50, Bfree: 49, Bavail: 49, Bsize: 4096}
 			case "/home":
-				*buf = syscall.Statfs_t{Blocks: 100, Bfree: 20, Bavail: 10, Bsize: 4096}
+				*buf = statfsT{Blocks: 100, Bfree: 20, Bavail: 10, Bsize: 4096}
 			case "/media/My Disk":
-				*buf = syscall.Statfs_t{Blocks: 10, Bfree: 5, Bavail: 3, Bsize: 4096}
+				*buf = statfsT{Blocks: 10, Bfree: 5, Bavail: 3, Bsize: 4096}
 			case "/zero":
-				*buf = syscall.Statfs_t{Blocks: 0, Bfree: 0, Bavail: 0, Bsize: 4096}
+				*buf = statfsT{Blocks: 0, Bfree: 0, Bavail: 0, Bsize: 4096}
 			default:
 				return os.ErrNotExist
 			}
@@ -226,7 +225,7 @@ func TestCollectorCollectsRealFixtureData(t *testing.T) {
 }
 
 func TestCollectorErrorsOnMissingKernelFiles(t *testing.T) {
-	c := &Collector{procDir: t.TempDir(), osReleasePath: filepath.Join(t.TempDir(), "os-release"), mountsPath: filepath.Join(t.TempDir(), "mounts"), cpuSampleDelay: 0, now: time.Now, statfs: syscall.Statfs}
+	c := &Collector{procDir: t.TempDir(), osReleasePath: filepath.Join(t.TempDir(), "os-release"), mountsPath: filepath.Join(t.TempDir(), "mounts"), cpuSampleDelay: 0, now: time.Now, statfs: func(string, *statfsT) error { return os.ErrNotExist }}
 	if _, err := c.Collect(false); err == nil || !strings.Contains(err.Error(), "CPU") {
 		t.Errorf("missing /proc/stat error = %v", err)
 	}
@@ -295,14 +294,14 @@ func TestParseFilesystemsDeduplicatesAndFilters(t *testing.T) {
 		"proc /proc proc rw 0 0",
 		"sysfs /sys sysfs rw 0 0",
 	}, "\n"))
-	statfs := func(path string, buf *syscall.Statfs_t) error {
+	statfs := func(path string, buf *statfsT) error {
 		switch path {
 		case "/mnt/data":
-			*buf = syscall.Statfs_t{Blocks: 100, Bfree: 25, Bavail: 25, Bsize: 1024}
+			*buf = statfsT{Blocks: 100, Bfree: 25, Bavail: 25, Bsize: 1024}
 		case "/proc":
-			*buf = syscall.Statfs_t{Blocks: 10, Bfree: 0, Bavail: 0, Bsize: 4096}
+			*buf = statfsT{Blocks: 10, Bfree: 0, Bavail: 0, Bsize: 4096}
 		default:
-			*buf = syscall.Statfs_t{Blocks: 10, Bfree: 10, Bavail: 10, Bsize: 4096}
+			*buf = statfsT{Blocks: 10, Bfree: 10, Bavail: 10, Bsize: 4096}
 		}
 		return nil
 	}

@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -69,7 +68,7 @@ type Collector struct {
 	procDir         string
 	osReleasePath   string
 	mountsPath      string
-	statfs          func(path string, buf *syscall.Statfs_t) error
+	statfs          func(path string, buf *statfsT) error
 	now             func() time.Time
 	cpuSampleDelay  time.Duration
 	previousCPU     cpuSample
@@ -82,7 +81,7 @@ func NewCollector() *Collector {
 		procDir:        "/proc",
 		osReleasePath:  "/etc/os-release",
 		mountsPath:     "/proc/mounts",
-		statfs:         syscall.Statfs,
+		statfs:         statfsDefault,
 		now:            time.Now,
 		cpuSampleDelay: 120 * time.Millisecond,
 	}
@@ -399,7 +398,7 @@ func (c *Collector) filesystems(showVirtual bool) []Filesystem {
 	return parseFilesystems(data, showVirtual, c.statfs)
 }
 
-func parseFilesystems(data []byte, showVirtual bool, statfs func(string, *syscall.Statfs_t) error) []Filesystem {
+func parseFilesystems(data []byte, showVirtual bool, statfs func(string, *statfsT) error) []Filesystem {
 	byMount := map[string]Filesystem{}
 	sc := bufio.NewScanner(strings.NewReader(string(data)))
 	for sc.Scan() {
@@ -415,7 +414,7 @@ func parseFilesystems(data []byte, showVirtual bool, statfs func(string, *syscal
 		if virtual && !showVirtual && mount != "/" {
 			continue
 		}
-		var st syscall.Statfs_t
+		var st statfsT
 		if err := statfs(mount, &st); err != nil {
 			continue
 		}

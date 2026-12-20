@@ -30,6 +30,7 @@ fail() {
 # ---------------------------------------------------------------------------
 [ -x /usr/bin/oldpc2cloud ] || fail "/usr/bin/oldpc2cloud is missing or not executable"
 [ -s /etc/oldpc2cloud/settings.json ] || fail "/etc/oldpc2cloud/settings.json is missing"
+[ -s /usr/share/oldpc2cloud/release.json ] || fail "/usr/share/oldpc2cloud/release.json is missing"
 [ -s /usr/share/oldpc2cloud/sounds/startup.wav ] || fail "/usr/share/oldpc2cloud/sounds/startup.wav is missing"
 [ -f "$UNIT_DIR/oldpc2cloud.service" ] || fail "$UNIT_DIR/oldpc2cloud.service is missing"
 [ -f "$UNIT_DIR/oldpc2cloud-ssh-hostkeys.service" ] || fail "$UNIT_DIR/oldpc2cloud-ssh-hostkeys.service is missing"
@@ -38,6 +39,19 @@ grep -q '^ExecStart=/usr/bin/oldpc2cloud$' "$UNIT_DIR/oldpc2cloud.service" \
 
 wav_magic="$(dd if=/usr/share/oldpc2cloud/sounds/startup.wav bs=1 count=4 2>/dev/null || true)"
 [ "$wav_magic" = "RIFF" ] || fail "startup.wav is not a RIFF/WAV file"
+
+# Tools the Updates app needs to install the ISO onto the internal disk or
+# into the inactive slot (partitioning, formatting, GRUB for BIOS and UEFI).
+for tool in grub-install sfdisk mkfs.vfat mkfs.ext4 mount umount lsblk partx \
+	blockdev udevadm sync; do
+	command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing; add the update packages to the package list"
+done
+[ -f /usr/lib/grub/i386-pc/modinfo.sh ] || fail "GRUB BIOS modules are missing; add grub-pc-bin to the package list"
+[ -f /usr/lib/grub/x86_64-efi/modinfo.sh ] || fail "GRUB UEFI modules are missing; add grub-efi-amd64-bin to the package list"
+for tool in mkfs.vfat mkfs.ext4; do
+	# Resolve the real binary (mkfs.* may be a symlink to mkfs.fat or mke2fs).
+	[ -x "$(command -v "$tool")" ] || fail "$tool is not executable"
+done
 
 set -- /usr/share/oldpc2cloud/themes/*.json
 [ -f "$1" ] || fail "no theme files found in /usr/share/oldpc2cloud/themes"
@@ -64,6 +78,7 @@ install -d -m 0755 /etc/oldpc2cloud /usr/share/oldpc2cloud/sounds \
 	/var/lib/oldpc2cloud /var/lib/oldpc2cloud/modules
 chmod 0755 /usr/bin/oldpc2cloud
 chmod 0644 /etc/oldpc2cloud/settings.json
+chmod 0644 /usr/share/oldpc2cloud/release.json
 chmod 0644 /usr/share/oldpc2cloud/sounds/startup.wav
 chmod 0644 /usr/share/oldpc2cloud/themes/*.json
 chmod 0644 "$UNIT_DIR/oldpc2cloud.service" "$UNIT_DIR/oldpc2cloud-ssh-hostkeys.service" \
@@ -156,3 +171,4 @@ say "Enabled oldpc2cloud.service and oldpc2cloud-ssh-hostkeys.service."
 say "Masked gettys, autovt, live-config and Ctrl+Alt+Del reboot; SSH is disabled by default."
 say "Selected Plymouth theme $PLYMOUTH_THEME (animated loading bar) and enabled the console mouse device."
 say "Enabled console-setup.service for the larger console font and persistent journald logs."
+say "Verified update tooling: grub-install (BIOS + UEFI modules), sfdisk, mkfs.vfat, mkfs.ext4."

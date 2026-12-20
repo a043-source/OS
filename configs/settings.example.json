@@ -1,5 +1,5 @@
 {
-  "config_version": 2,
+  "config_version": 3,
   "system": {
     "name": "OldPC2Cloud",
     "hostname": "server",
@@ -50,7 +50,8 @@
   },
   "updates": {
     "channel": "stable",
-    "auto_check": false
+    "auto_check": true,
+    "repository": "a043-source/OS"
   },
   "store": {
     "enabled": true,

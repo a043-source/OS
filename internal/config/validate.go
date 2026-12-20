@@ -130,8 +130,8 @@ func Validate(c *Config) error {
 	if c.Updates.Channel != "stable" {
 		v.add("updates.channel", "the only supported channel is stable")
 	}
-	if c.Updates.AutoCheck {
-		v.add("updates.auto_check", "automatic update checks are coming soon and cannot be enabled yet")
+	if !ValidUpdateRepository(c.Updates.Repository) {
+		v.add("updates.repository", "must be a GitHub repository in the form owner/name")
 	}
 
 	if !validGitHubAccount(c.Store.GitHubAccount) {
@@ -206,6 +206,39 @@ func contains(list []string, value string) bool {
 		}
 	}
 	return false
+}
+
+// ValidUpdateRepository checks the "owner/name" path of the GitHub repository
+// that provides the OldPC2Cloud releases.
+func ValidUpdateRepository(repo string) bool {
+	repo = strings.TrimSpace(repo)
+	parts := strings.Split(repo, "/")
+	if len(parts) != 2 {
+		return false
+	}
+	owner, name := parts[0], parts[1]
+	if owner == "" || len(owner) > 39 || name == "" || len(name) > 100 {
+		return false
+	}
+	for i := 0; i < len(owner); i++ {
+		ch := owner[i]
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-') {
+			return false
+		}
+	}
+	if owner[0] == '-' || owner[len(owner)-1] == '-' {
+		return false
+	}
+	if name == "." || name == ".." || name[0] == '.' {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		ch := name[i]
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '.' || ch == '_' || ch == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // validGitHubAccount checks a GitHub user name: letters, digits and hyphens,

@@ -213,6 +213,9 @@ func (m *MainModel) mouseScroll(dir int) tea.Cmd {
 	case targetAppStore:
 		_, cmd := m.updateStoreKey(key)
 		return cmd
+	case targetUpdates:
+		_, cmd := m.updateUpdatesKey(key)
+		return cmd
 	case targetSettings:
 		if m.set.applying || m.set.overlay != setOverlayNone {
 			return nil

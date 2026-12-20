@@ -102,11 +102,15 @@ sudo ./build-iso.sh --release bookworm \
 4. Copy templates from `build/live-build/` into the live-build config:
    - `package-lists/oldpc2cloud.list.chroot`: runtime packages (NetworkManager,
      wpasupplicant, iw, rfkill, ALSA utilities, console tools, OpenSSH server,
-     sudo, storage tools, hardware tools), free firmware plus firmware-realtek,
+     sudo, storage tools, hardware tools, update tools: `fdisk` for `sfdisk`,
+     `grub-common`, `grub2-common`, `grub-pc-bin` and `grub-efi-amd64-bin` for
+     `grub-install` with the i386-pc and x86_64-efi modules), free firmware plus firmware-realtek,
      firmware-mediatek, firmware-atheros, firmware-brcm80211 and
      firmware-iwlwifi.
-   - `hooks/live/0100-oldpc2cloud.hook.chroot`: verifies the staged files,
-     enables the OldPC2Cloud units, masks gettys/autovt/live-config, disables
+   - `hooks/live/0100-oldpc2cloud.hook.chroot`: verifies the staged files
+     (including `/usr/share/oldpc2cloud/release.json` and the update tools
+     `grub-install`, `sfdisk`, `mkfs.vfat`, `mkfs.ext4` plus both GRUB module
+     directories), enables the OldPC2Cloud units, masks gettys/autovt/live-config, disables
      SSH, removes build-time SSH host keys, enables console-setup and sets
      journald to `Storage=persistent` so logs survive a reboot.
    - `hooks/live/0200-oldpc2cloud-kernel.hook.chroot`: installs
@@ -129,6 +133,7 @@ sudo ./build-iso.sh --release bookworm \
    | `/etc/oldpc2cloud/settings.json` | `configs/settings.example.json` |
    | `/usr/share/oldpc2cloud/sounds/startup.wav` | `assets/sounds/startup.wav` |
    | `/usr/share/oldpc2cloud/themes/*.json` | `assets/themes/*.json` |
+   | `/usr/share/oldpc2cloud/release.json` | written by `build-iso.sh` from `RELEASE_TAG`, `RELEASE_COMMIT`, `APP_VERSION` |
    | `/usr/lib/systemd/system/oldpc2cloud.service` | `systemd/oldpc2cloud.service` |
    | `/usr/lib/systemd/system/oldpc2cloud-ssh-hostkeys.service` | `systemd/oldpc2cloud-ssh-hostkeys.service` |
    | `/etc/systemd/logind.conf.d/10-oldpc2cloud.conf` | `systemd/oldpc2cloud-logind.conf` |
@@ -220,8 +225,11 @@ during normal operation.
   persistent partition or ext4 partition labelled `persistence` with
   `/ union` in `persistence.conf`), changes made through OldPC2Cloud survive a
   reboot. Without it, changes last until power-off and booting the same ISO
-  again starts a fresh first-boot onboarding. Installation to the internal
-  disk is not implemented.
+  again starts a fresh first-boot onboarding. The Updates app installs the
+  ISO onto the internal disk (first installation from the USB stick) or into
+  the inactive slot (A/B) and restarts. `release.json` carries the build tag
+  (`RELEASE_TAG`, in CI `build-<run number>`), which the app compares with
+  the newest GitHub Release.
 - The build cannot be executed in environments without root or live-build;
   `./build-iso.sh --check` reports exactly what is missing.
 - Writing the ISO to a USB stick: `sudo dd if=dist/oldpc2cloud.iso of=/dev/sdX

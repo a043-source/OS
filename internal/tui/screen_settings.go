@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"strings"
 
@@ -116,14 +115,6 @@ func (m *MainModel) recomputeSettingsDirty() {
 
 func (m *MainModel) fieldValue(def settingDef, lang string) string {
 	raw := def.get(m.set.draft)
-	switch raw {
-	case "@soon":
-		return i18n.T(lang, "Coming Soon", "Bald verfügbar")
-	case "@no_soon":
-		return i18n.T(lang, "No - Coming Soon", "Nein - bald verfügbar")
-	case "@channel":
-		return fmt.Sprintf("%s (%s)", m.set.draft.Updates.Channel, i18n.T(lang, "reserved", "reserviert"))
-	}
 	switch def.kind {
 	case settingToggle:
 		if raw == "true" {
@@ -320,7 +311,7 @@ func (m *MainModel) activateSettingRow(fields []settingDef, editable bool) tea.C
 	def := fields[m.set.fieldIdx]
 	if def.readOnly {
 		m.set.msgLevel = 2
-		m.set.message = i18n.T(lang, "Coming Soon - this option cannot be changed yet.", "Bald verfügbar - diese Option kann noch nicht geändert werden.")
+		m.set.message = i18n.T(lang, "This setting cannot be changed.", "Diese Einstellung kann nicht geändert werden.")
 		return nil
 	}
 	switch def.kind {
@@ -625,11 +616,7 @@ func (m *MainModel) settingsOverlay(w, bodyH int, lang string) (string, bool) {
 // ---------- settings view ----------
 
 func categoryListLabel(cat settingCategory, lang string) string {
-	label := cat.label(lang)
-	if cat.soon {
-		label += "  [" + i18n.T(lang, "SOON", "BALD") + "]"
-	}
-	return label
+	return cat.label(lang)
 }
 
 func (m *MainModel) renderSettings(w, h int, preview bool, lang string) string {

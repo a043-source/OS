@@ -40,6 +40,16 @@ dosfstools
 ntfs-3g
 exfatprogs
 
+# System updates (Updates app): partition the internal disk (sfdisk from
+# fdisk), create ext4/FAT32 filesystems, install GRUB for BIOS (i386-pc) and
+# UEFI (x86_64-efi) and register the UEFI boot entry. partx, blockdev, lsblk,
+# mount and udevadm come from util-linux and systemd.
+fdisk
+grub-common
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+
 # Audio playback for the startup sound (aplay)
 alsa-utils
 

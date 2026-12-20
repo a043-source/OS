@@ -50,8 +50,9 @@ func Default() *Config {
 			SSHPasswordAuth: true,
 		},
 		Updates: UpdatesConfig{
-			Channel:   "stable",
-			AutoCheck: false,
+			Channel:    "stable",
+			AutoCheck:  true,
+			Repository: DefaultUpdateRepository,
 		},
 		Store: StoreConfig{
 			Enabled:       true,

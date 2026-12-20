@@ -57,6 +57,12 @@ func migrate(raw map[string]any) (map[string]any, error) {
 		}
 		version = 2
 	}
+	if version == 2 {
+		if err := migrateV2toV3(raw); err != nil {
+			return nil, err
+		}
+		version = 3
+	}
 	if version != CurrentVersion {
 		return nil, fmt.Errorf("no migration path from configuration version %d", version)
 	}
@@ -134,6 +140,22 @@ func migrateV1toV2(raw map[string]any) error {
 	moveKey(iface, "show_stats", iface, "show_system_stats")
 
 	raw["config_version"] = json.Number("2")
+	return nil
+}
+
+// migrateV2toV3 turns on automatic updates and adds the release repository.
+// Until version 2 automatic checks were reserved and always off, so the new
+// automatic update flow is enabled for every existing configuration.
+func migrateV2toV3(raw map[string]any) error {
+	updates, err := ensureMap(raw, "updates")
+	if err != nil {
+		return err
+	}
+	updates["auto_check"] = true
+	if _, exists := updates["repository"]; !exists {
+		updates["repository"] = DefaultUpdateRepository
+	}
+	raw["config_version"] = json.Number("3")
 	return nil
 }
 

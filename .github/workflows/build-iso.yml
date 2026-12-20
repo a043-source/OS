@@ -8,8 +8,12 @@
 #
 # The build runs in a privileged Debian 13 container, the same way as the
 # Dockerfile in the repository root. The ISO is a live image: it boots straight
-# into OldPC2Cloud and does not install to disk. On a USB stick written by
-# Rufus with a persistent partition, setup and settings survive a reboot.
+# into OldPC2Cloud. On a USB stick written by Rufus with a persistent partition,
+# setup and settings survive a reboot. The Updates app inside OldPC2Cloud
+# installs the newest release onto the internal disk (first installation from
+# the USB stick) or into the inactive slot (installed system) and restarts.
+# Every build gets the release tag build-<run number>, which is also written to
+# /usr/share/oldpc2cloud/release.json inside the image.
 #
 # Each build stage is its own step, so the run page shows the current step and
 # which step failed: build tools, app binary, live-build configuration, Debian
@@ -54,6 +58,9 @@ jobs:
         run: ./build-iso.sh --stage app
 
       - name: Prepare live-build configuration
+        env:
+          RELEASE_TAG: build-${{ github.run_number }}
+          RELEASE_COMMIT: ${{ github.sha }}
         run: ./build-iso.sh --stage config
 
       - name: Download Debian base system

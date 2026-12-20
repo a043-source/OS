@@ -65,7 +65,6 @@ type settingCategory struct {
 	key     string
 	labelEn string
 	labelDe string
-	soon    bool
 	fields  []settingDef
 }
 
@@ -411,20 +410,29 @@ func allSettingCategories() []settingCategory {
 			},
 		},
 		{
-			key: "updates", labelEn: "Updates", labelDe: "Aktualisierungen", soon: true,
+			key: "updates", labelEn: "Updates", labelDe: "Aktualisierungen",
 			fields: []settingDef{
-				readOnlyDef("updates.status", "System updates", "Systemaktualisierungen",
-					"System updates are Coming Soon. This prototype does not download or install updates.",
-					"Systemaktualisierungen sind bald verfügbar. Dieser Prototyp lädt keine Updates herunter und installiert keine.",
-					func(*config.Config) string { return "@soon" }),
-				readOnlyDef("updates.auto_check", "Automatic checks", "Automatische Prüfung",
-					"Automatic update checks are Coming Soon and stay disabled.",
-					"Automatische Update-Prüfungen sind bald verfügbar und bleiben deaktiviert.",
-					func(*config.Config) string { return "@soon" }),
+				toggleDef("updates.auto_check", "Automatic updates", "Automatische Updates",
+					"When the Updates app opens, a new release is downloaded, installed and the PC restarts automatically.",
+					"Beim Öffnen der Updates-App wird ein neues Release automatisch heruntergeladen, installiert und der PC neu gestartet.",
+					func(c *config.Config) bool { return c.Updates.AutoCheck },
+					func(c *config.Config, v bool) { c.Updates.AutoCheck = v }),
+				textDef("updates.repository", "GitHub repository", "GitHub-Repository",
+					"Public repository (owner/name) whose GitHub Releases contain oldpc2cloud.iso and its SHA-256 checksum.",
+					"Öffentliches Repository (owner/name), dessen GitHub-Releases oldpc2cloud.iso und die SHA-256-Prüfsumme enthalten.",
+					func(c *config.Config) string { return c.Updates.Repository },
+					func(c *config.Config, v string) { c.Updates.Repository = v },
+					func(lang, raw string) (string, string) {
+						v := strings.TrimSpace(raw)
+						if !config.ValidUpdateRepository(v) {
+							return "", i18n.T(lang, "Enter owner/name, for example a043-source/OS", "Gib owner/name ein, zum Beispiel a043-source/OS")
+						}
+						return v, ""
+					}),
 				readOnlyDef("updates.channel", "Update channel", "Update-Kanal",
-					"The stable channel is reserved for the future update system. It cannot be changed yet.",
-					"Der stabile Kanal ist für das künftige Update-System reserviert. Er kann noch nicht geändert werden.",
-					func(*config.Config) string { return "@channel" }),
+					"Only the stable channel is supported. Every published release is on the stable channel.",
+					"Es wird nur der stabile Kanal unterstützt. Jedes veröffentlichte Release gehört zum stabilen Kanal.",
+					func(c *config.Config) string { return c.Updates.Channel }),
 			},
 		},
 		{

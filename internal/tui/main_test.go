@@ -150,9 +150,11 @@ func TestSettingsEditSaveDiscardAndReadOnly(t *testing.T) {
 		t.Fatalf("Settings not opened")
 	}
 	catsView := stripANSI(m.View(100, 30))
-	for _, want := range []string{"General", "Appearance", "Sounds", "Boot", "Network", "Storage", "Security", "Updates", "App Store", "Advanced", "[SOON]"} {
+	for _, want := range []string{"General", "Appearance", "Sounds", "Boot", "Network", "Storage", "Security", "Updates", "App Store", "Advanced"} {
 		mustContain(t, catsView, want, "settings categories")
 	}
+	mustNotContain(t, catsView, "[SOON]", "settings categories")
+	mustNotContain(t, catsView, "[BALD]", "settings categories")
 
 	// General -> Language -> Deutsch -> save.
 	pressKeys(m, tea.KeyEnter)
@@ -246,7 +248,7 @@ func TestSettingsEditSaveDiscardAndReadOnly(t *testing.T) {
 	}
 
 	// Toggle Animations off, then Esc -> discard overlay -> cancel -> still dirty.
-	pressKeys(m, tea.KeyHome, tea.KeyDown, tea.KeyEnter)
+	pressKeys(m, tea.KeyHome, tea.KeyDown, tea.KeyDown, tea.KeyEnter)
 	if m.set.draft.Interface.Animations {
 		t.Fatal("Animations should be toggled off in draft")
 	}
@@ -324,7 +326,7 @@ func TestSettingsEditSaveDiscardAndReadOnly(t *testing.T) {
 		t.Error("hostnamectl was not called to apply the new hostname")
 	}
 
-	// Updates category is read-only and clearly Coming Soon.
+	// Updates category contains the real update settings.
 	pressKeys(m, tea.KeyEsc) // fields -> categories
 	pressKeys(m, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown)
 	if m.set.mode != setModeCategories || m.set.catIdx != 7 {
@@ -334,17 +336,43 @@ func TestSettingsEditSaveDiscardAndReadOnly(t *testing.T) {
 	if m.set.mode != setModeFields {
 		t.Fatalf("Updates did not open: mode=%v", m.set.mode)
 	}
+	updatesView := stripANSI(m.View(100, 30))
+	for _, want := range []string{"Automatische Updates", "GitHub-Repository", "a043-source/OS", "Update-Kanal", "stable"} {
+		mustContain(t, updatesView, want, "Updates settings view")
+	}
+	if !m.set.draft.Updates.AutoCheck {
+		t.Fatal("automatic updates should be on by default")
+	}
+	if m.set.dirty {
+		t.Fatal("opening the Updates category must not mark settings dirty")
+	}
+	// Repository text field: invalid input is rejected, Esc cancels.
+	pressKeys(m, tea.KeyDown, tea.KeyEnter)
+	if m.set.overlay != setOverlayInput {
+		t.Fatalf("repository input did not open: overlay=%v", m.set.overlay)
+	}
+	pressKeys(m, tea.KeyCtrlU)
+	pressRunes(m, "bad repo")
 	pressKeys(m, tea.KeyEnter)
-	if m.set.msgLevel != 2 || !strings.Contains(m.set.message, "Bald verfügbar") {
+	if m.set.overlay != setOverlayInput || m.set.inputErr == "" {
+		t.Fatalf("invalid repository accepted: overlay=%v err=%q", m.set.overlay, m.set.inputErr)
+	}
+	pressKeys(m, tea.KeyEsc)
+	if m.set.overlay != setOverlayNone || m.set.dirty {
+		t.Fatalf("canceled repository edit: overlay=%v dirty=%v", m.set.overlay, m.set.dirty)
+	}
+	// Update channel is read-only.
+	pressKeys(m, tea.KeyDown, tea.KeyEnter)
+	if m.set.msgLevel != 2 || !strings.Contains(m.set.message, "kann nicht geändert werden") {
 		t.Fatalf("read-only field message = %q (level %d)", m.set.message, m.set.msgLevel)
 	}
 	if m.set.dirty {
-		t.Fatal("read-only category must not become dirty")
+		t.Fatal("read-only field must not mark settings dirty")
 	}
-	mustContain(t, stripANSI(m.View(80, 24)), "Bald verfügbar", "read-only settings view")
+	mustContain(t, stripANSI(m.View(80, 24)), "kann nicht geändert werden", "read-only settings view")
 	// Nothing changed: a fresh load still matches the saved config.
-	if saved, _ := config.Load(p.ConfigFile()); saved.Updates.AutoCheck {
-		t.Fatal("read-only Updates category changed the saved config")
+	if saved, _ := config.Load(p.ConfigFile()); !saved.Updates.AutoCheck || saved.Updates.Repository != config.DefaultUpdateRepository {
+		t.Fatalf("Updates category changed the saved config: %+v", saved.Updates)
 	}
 }
 
@@ -627,8 +655,8 @@ func TestModulesScreenLifecycle(t *testing.T) {
 		t.Fatalf("scanned modules = %+v", m.modules)
 	}
 	items := m.menuItems()
-	if len(items) != 11 {
-		t.Fatalf("menu items = %d, want 11 (9 built-in + 2 modules): %+v", len(items), items)
+	if len(items) != 12 {
+		t.Fatalf("menu items = %d, want 12 (10 built-in + 2 modules): %+v", len(items), items)
 	}
 	if items[7].target != targetModule || items[7].label != "Alpha Server" || items[8].label != "Gamma Tool" {
 		t.Fatalf("module menu entries = %+v", items[6:10])
@@ -837,8 +865,8 @@ func TestModulesScreenLifecycle(t *testing.T) {
 	mustContain(t, afterList, "Module uninstalled.", "modules list after uninstall")
 	mustContain(t, afterList, "Gamma Tool", "modules list after uninstall")
 	mustNotContain(t, afterList, "Alpha Server", "modules list after uninstall")
-	if items := m.menuItems(); len(items) != 10 {
-		t.Fatalf("menu items after uninstall = %d, want 10", len(items))
+	if items := m.menuItems(); len(items) != 11 {
+		t.Fatalf("menu items after uninstall = %d, want 11", len(items))
 	}
 
 	// Gamma has a missing dependency: its service actions are refused.

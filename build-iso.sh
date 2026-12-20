@@ -41,6 +41,11 @@ DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian/}"
 DEBIAN_SECURITY_MIRROR="${DEBIAN_SECURITY_MIRROR:-http://deb.debian.org/debian-security/}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 APP_VERSION="${APP_VERSION:-0.1.0}"
+# Release tag and commit of this build. They are written to
+# /usr/share/oldpc2cloud/release.json, which the Updates app compares with the
+# newest GitHub Release. CI sets RELEASE_TAG=build-<run number>.
+RELEASE_TAG="${RELEASE_TAG:-local}"
+RELEASE_COMMIT="${RELEASE_COMMIT:-}"
 GO_BIN="${GO:-go}"
 KEEP_WORK="${KEEP_WORK:-0}"
 
@@ -119,7 +124,7 @@ Options:
 
 Environment overrides:
   DEBIAN_RELEASE, DEBIAN_MIRROR, DEBIAN_SECURITY_MIRROR, EXTRA_PACKAGES,
-  APP_VERSION, GO, KEEP_WORK
+  APP_VERSION, RELEASE_TAG, RELEASE_COMMIT, GO, KEEP_WORK
 
 Output:
   dist/oldpc2cloud.iso          Bootable hybrid ISO (BIOS + UEFI, amd64)
@@ -213,6 +218,8 @@ normalize_mirror() {
 validate_build_parameters() {
 	[[ "$DEBIAN_RELEASE" =~ ^[a-z][a-z0-9-]*$ ]] || die "Invalid Debian release codename: $DEBIAN_RELEASE"
 	[[ "$APP_VERSION" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]] || die "Invalid APP_VERSION: $APP_VERSION"
+	[[ "$RELEASE_TAG" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]] || die "Invalid RELEASE_TAG: $RELEASE_TAG"
+	[[ -z "$RELEASE_COMMIT" || "$RELEASE_COMMIT" =~ ^[0-9a-fA-F]{6,64}$ ]] || die "Invalid RELEASE_COMMIT: $RELEASE_COMMIT"
 	DEBIAN_MIRROR="$(normalize_mirror "$DEBIAN_MIRROR")" || exit 1
 	DEBIAN_SECURITY_MIRROR="$(normalize_mirror "$DEBIAN_SECURITY_MIRROR")" || exit 1
 
@@ -605,6 +612,7 @@ prepare_live_config() {
 	local inc="$WORK_DIR/config/includes.chroot"
 	install -d -m 0755 \
 		"$inc/usr/bin" \
+		"$inc/usr/share/oldpc2cloud" \
 		"$inc/usr/share/oldpc2cloud/sounds" \
 		"$inc/usr/share/oldpc2cloud/themes" \
 		"$inc/etc/oldpc2cloud" \
@@ -620,6 +628,12 @@ prepare_live_config() {
 	install -m 0644 "$REPO_ROOT/systemd/oldpc2cloud-logind.conf" "$inc/etc/systemd/logind.conf.d/10-oldpc2cloud.conf"
 	install -m 0644 "$REPO_ROOT/systemd/oldpc2cloud.tmpfiles.conf" "$inc/usr/lib/tmpfiles.d/oldpc2cloud.conf"
 
+	# Build identity for the Updates app (compared with the GitHub releases).
+	printf '{\n  "tag": "%s",\n  "commit": "%s",\n  "app_version": "%s",\n  "built_at": "%s"\n}\n' \
+		"$RELEASE_TAG" "$RELEASE_COMMIT" "$APP_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+		>"$inc/usr/share/oldpc2cloud/release.json"
+	chmod 0644 "$inc/usr/share/oldpc2cloud/release.json"
+
 	local theme theme_count=0
 	for theme in "$REPO_ROOT"/assets/themes/*.json; do
 		[[ -f "$theme" ]] || continue
@@ -632,8 +646,9 @@ prepare_live_config() {
 	[[ -x "$inc/usr/bin/oldpc2cloud" ]] || die "staged /usr/bin/oldpc2cloud missing"
 	[[ -s "$inc/etc/oldpc2cloud/settings.json" ]] || die "staged settings.json missing"
 	[[ -s "$inc/usr/share/oldpc2cloud/sounds/startup.wav" ]] || die "staged startup.wav missing"
+	[[ -s "$inc/usr/share/oldpc2cloud/release.json" ]] || die "staged release.json missing"
 
-	log "live-build config prepared in $WORK_DIR (packages, app, assets, $theme_count theme(s), systemd units, hooks, silent boot configs)"
+	log "live-build config prepared in $WORK_DIR (packages, app, assets, $theme_count theme(s), systemd units, hooks, silent boot configs, release $RELEASE_TAG)"
 }
 
 run_lb_build() {

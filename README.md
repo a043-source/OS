@@ -13,9 +13,30 @@ Das Projekt ist ein Prototyp.
 - LAN und WLAN einrichten und die Internetverbindung prüfen.
 - Einstellungen für Design, Ton, Sprache und System.
 - App Store: Module aus GitHub-Releases installieren und aktualisieren.
+- System-Updates: die neueste ISO aus den GitHub-Releases laden,
+  installieren und den PC neu starten.
 - Module verwalten, neu starten und herunterfahren.
 
-Automatische System-Updates sind noch nicht fertig.
+## Updates
+
+Im Menü **Aktualisierungen** prüft OldPC2Cloud die GitHub-Releases von
+`a043-source/OS` und lädt die neueste `oldpc2cloud.iso` herunter. Die Datei
+wird über die SHA-256-Prüfsumme aus dem Release geprüft.
+
+- **Vom USB-Stick gestartet:** OldPC2Cloud wird auf die interne Festplatte
+  installiert (GPT mit BIOS-Boot-Partition, EFI-Partition, Slot A und
+  Datenpartition, GRUB für BIOS und UEFI). Danach zeigt der Bildschirm: Zieh
+  den USB-Stick ab und drücke Enter. Erst dann startet der PC neu und lädt
+  von der internen Festplatte. Alle Daten auf der internen Festplatte werden
+  dabei gelöscht. Gespeicherte Einstellungen und Daten vom USB-Stick werden
+  übernommen.
+- **Von der internen Festplatte gestartet:** Das Update kommt in den freien
+  Slot (A/B). Beim Neustart lädt GRUB die neue Version. Erreicht sie die
+  Oberfläche nicht, nimmt GRUB beim nächsten Start automatisch wieder den
+  alten Slot.
+- Unter **Einstellungen → Aktualisierungen** kannst du automatische Updates
+  abschalten und das GitHub-Repository ändern. Mit ausgeschalteten
+  automatischen Updates startet Enter im Update-Menü den ganzen Ablauf.
 
 ## Voraussetzungen
 
@@ -83,3 +104,8 @@ Benutzerkonto bleiben dann nach einem Neustart erhalten.
 
 Den PC vom USB-Stick starten. Es erscheint kein Bootmenü. Nach kurzer Zeit lädt
 die Konsole und die Einrichtung startet.
+
+Zum dauerhaften Installieren auf der internen Festplatte im Menü
+**Aktualisierungen** öffnen. Der PC lädt die neueste ISO und installiert sie
+auf die interne Festplatte. Zieh dann den USB-Stick ab und drücke Enter: Der
+PC startet neu und startet danach ohne USB-Stick von der internen Festplatte.

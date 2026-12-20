@@ -2,12 +2,14 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -18,6 +20,7 @@ import (
 	"oldpc2cloud/internal/sysrun"
 	"oldpc2cloud/internal/system"
 	"oldpc2cloud/internal/tui"
+	"oldpc2cloud/internal/updater"
 	pcversion "oldpc2cloud/internal/version"
 )
 
@@ -86,6 +89,18 @@ func main() {
 	}
 	logger := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: levelVar}))
 
+	updates := updater.NewService(p, runner, logger)
+	if !p.IsAltRoot() {
+		// Confirm a freshly booted update slot as early as possible. When the
+		// new slot never reaches this point, GRUB falls back to the previous
+		// slot on the next boot.
+		commitCtx, commitCancel := context.WithTimeout(context.Background(), 20*time.Second)
+		if err := updates.CommitBoot(commitCtx); err != nil {
+			logger.Warn("could not confirm the booted update slot", "error", err.Error())
+		}
+		commitCancel()
+	}
+
 	env := tui.Env{
 		Paths:     p,
 		Runner:    runner,
@@ -94,6 +109,7 @@ func main() {
 		Network:   network.NewService(runner, p, 30),
 		Sound:     sound.NewPlayer(runner),
 		Modules:   modules.NewManager(runner, p, version, 30),
+		Updater:   updates,
 		Logger:    logger,
 		LogLevel:  levelVar,
 		Version:   version,

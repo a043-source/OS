@@ -3,7 +3,11 @@
 package config
 
 // CurrentVersion is the settings schema version written by this build.
-const CurrentVersion = 2
+const CurrentVersion = 3
+
+// DefaultUpdateRepository is the GitHub repository whose Releases carry the
+// OldPC2Cloud ISO image.
+const DefaultUpdateRepository = "a043-source/OS"
 
 // Config is the complete OldPC2Cloud configuration stored in
 // /etc/oldpc2cloud/settings.json. Secrets are never stored here.
@@ -84,10 +88,11 @@ type SecurityConfig struct {
 	SSHPasswordAuth bool `json:"ssh_password_auth"`
 }
 
-// UpdatesConfig is reserved for the future update subsystem.
+// UpdatesConfig controls the GitHub release updater.
 type UpdatesConfig struct {
-	Channel   string `json:"channel"`
-	AutoCheck bool   `json:"auto_check"`
+	Channel    string `json:"channel"`
+	AutoCheck  bool   `json:"auto_check"`
+	Repository string `json:"repository"`
 }
 
 // StoreConfig controls the App Store. The store lists the public GitHub

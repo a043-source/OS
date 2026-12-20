@@ -13,6 +13,7 @@ import (
 	"oldpc2cloud/internal/sound"
 	"oldpc2cloud/internal/sysrun"
 	"oldpc2cloud/internal/system"
+	"oldpc2cloud/internal/updater"
 )
 
 // Env bundles the real services the interface talks to. Tests inject fakes
@@ -28,9 +29,13 @@ type Env struct {
 	// StoreHTTP is the HTTP client the App Store uses for GitHub. Nil means a
 	// default client with a 20 second timeout.
 	StoreHTTP *http.Client
-	Logger    *slog.Logger
-	LogLevel  *slog.LevelVar
-	Version   string
+	// Updater runs the system updates (GitHub releases, ISO download, disk
+	// installation). Tests inject a service with fake disk operations and a
+	// local HTTP client.
+	Updater  *updater.Service
+	Logger   *slog.Logger
+	LogLevel *slog.LevelVar
+	Version  string
 }
 
 func (e Env) logger() *slog.Logger {
