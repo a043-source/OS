@@ -1,6 +1,8 @@
 package updater
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -74,9 +76,21 @@ func TestPlanDiskScriptAndUUIDs(t *testing.T) {
 		}
 		seen[id] = true
 	}
+	// Assert the literal GPT type GUIDs: the BIOS boot GUID lets GRUB embed
+	// core.img, so a wrong value would break grub-install on a real disk.
+	if gptTypeBiosBoot != "21686148-6449-6E6F-744E-656564454649" {
+		t.Errorf("BIOS boot partition type GUID = %s", gptTypeBiosBoot)
+	}
+	if gptTypeESP != "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" {
+		t.Errorf("EFI system partition type GUID = %s", gptTypeESP)
+	}
+	if gptTypeLinuxFS != "0FC63DAF-8483-4772-8E79-3D69D8477DE4" {
+		t.Errorf("Linux filesystem partition type GUID = %s", gptTypeLinuxFS)
+	}
 	script := plan.Script()
 	for _, want := range []string{
 		"label: gpt",
+		"type=21686148-6449-6E6F-744E-656564454649, name=\"oldpc2cloud-bios\"",
 		"unit: sectors",
 		"start=2048, size=2048, type=" + gptTypeBiosBoot + ", name=\"oldpc2cloud-bios\", uuid=" + plan.BiosUUID,
 		"start=4096, size=1048576, type=" + gptTypeESP + ", name=\"oldpc2cloud-efi\", uuid=" + plan.ESPUUID,
@@ -153,4 +167,148 @@ func TestParseLsblkAndDiskEligibility(t *testing.T) {
 			t.Errorf("%s must not be eligible", name)
 		}
 	}
+}
+
+// truncatingRunner mimics sysrun.ExecRunner: Run collapses whitespace and cuts
+// the output at 600 characters, RunRaw returns the full output. Structured
+// parsers must use sysrun.RunRawOutput, otherwise long lsblk JSON is cut off.
+type truncatingRunner struct {
+	raw     string
+	rawErr  error
+	runUsed int
+	rawUsed int
+	calls   []string
+}
+
+func (r *truncatingRunner) Run(_ context.Context, name string, args ...string) (string, error) {
+	r.runUsed++
+	r.calls = append(r.calls, strings.TrimSpace(name+" "+strings.Join(args, " ")))
+	text := strings.Join(strings.Fields(r.raw), " ")
+	if len(text) > 600 {
+		text = text[:597] + "..."
+	}
+	return strings.TrimSpace(text), r.rawErr
+}
+
+func (r *truncatingRunner) RunWithInput(ctx context.Context, _ []byte, name string, args ...string) (string, error) {
+	return r.Run(ctx, name, args...)
+}
+
+func (r *truncatingRunner) LookPath(name string) (string, error) {
+	return "/usr/bin/" + name, nil
+}
+
+func (r *truncatingRunner) RunRaw(_ context.Context, name string, args ...string) (string, error) {
+	r.rawUsed++
+	r.calls = append(r.calls, strings.TrimSpace(name+" "+strings.Join(args, " ")))
+	return strings.TrimSpace(r.raw), r.rawErr
+}
+
+// longLsblkFixture is longer than the 600 character limit of Runner.Run.
+const longLsblkFixture = `{"blockdevices":[
+	{"name":"sda","kname":"sda","path":"/dev/sda","size":256060514304,"model":"TOSHIBA DT01ACA100","rm":false,"tran":"sata","type":"disk","label":null,"fstype":null,"mountpoints":[null],"partuuid":null,"log-sec":512,"children":[
+		{"name":"sda1","kname":"sda1","path":"/dev/sda1","size":1073741824,"model":null,"rm":false,"tran":null,"type":"part","label":"OLDPC2EFI","fstype":"vfat","mountpoints":[null],"partuuid":"11111111-2222-4333-8444-555555555555","log-sec":512},
+		{"name":"sda2","kname":"sda2","path":"/dev/sda2","size":10737418240,"model":null,"rm":false,"tran":null,"type":"part","label":"oldpc2slot","fstype":"ext4","mountpoints":[null],"partuuid":"66666666-7777-4888-8999-aaaaaaaaaaaa","log-sec":512}
+	]},
+	{"name":"sdb","kname":"sdb","path":"/dev/sdb","size":16000000000,"model":"USB DISK 3.0","rm":true,"tran":"usb","type":"disk","label":null,"fstype":null,"mountpoints":[null],"partuuid":null,"log-sec":512,"children":[
+		{"name":"sdb1","kname":"sdb1","path":"/dev/sdb1","size":16000000000,"model":null,"rm":true,"tran":null,"type":"part","label":null,"fstype":"vfat","mountpoints":["/run/live/medium"],"partuuid":"bbbbbbbb-cccc-4ddd-8eee-ffffffffffff","log-sec":512}
+	]}
+]}`
+
+func TestRealDiskOpsListDisksUsesRawOutput(t *testing.T) {
+	flat := strings.Join(strings.Fields(longLsblkFixture), " ")
+	if len(flat) <= 600 {
+		t.Fatalf("fixture length = %d, must be longer than the 600 character Run limit", len(flat))
+	}
+	r := &truncatingRunner{raw: longLsblkFixture}
+	disks, err := NewRealDiskOps(r).ListDisks(context.Background())
+	if err != nil {
+		t.Fatalf("ListDisks with long lsblk output: %v", err)
+	}
+	if len(disks) != 2 {
+		t.Fatalf("disks = %d, want 2", len(disks))
+	}
+	if disks[0].Name != "sda" || disks[0].Size != 256060514304 || disks[0].SectorSize() != 512 {
+		t.Errorf("sda parsed wrong: %+v", disks[0])
+	}
+	if len(disks[0].Children) != 2 || disks[0].Children[1].Label != "oldpc2slot" {
+		t.Errorf("sda children parsed wrong: %+v", disks[0].Children)
+	}
+	if disks[1].Name != "sdb" || !disks[1].Removable || disks[1].Tran != "usb" || len(disks[1].Children) != 1 {
+		t.Errorf("sdb parsed wrong: %+v", disks[1])
+	}
+	if len(disks[0].Children[1].Mountpoints) != 1 {
+		t.Errorf("sda2 mountpoints = %v", disks[0].Children[1].Mountpoints)
+	}
+	if r.rawUsed != 1 || r.runUsed != 0 {
+		t.Errorf("ListDisks called RunRaw %d times and Run %d times, want 1 and 0", r.rawUsed, r.runUsed)
+	}
+}
+
+// longUnmountFixture lists the mounted partition after more than 600
+// characters of other partitions.
+func longUnmountFixture() string {
+	var b strings.Builder
+	b.WriteString(`{"blockdevices":[{"name":"sda","path":"/dev/sda","type":"disk","children":[`)
+	for i := 0; i < 12; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"name":"sda%d","path":"/dev/sda%d","type":"part","label":"unused-partition","fstype":"ext4","mountpoints":[null]}`, i+2, i+2)
+	}
+	b.WriteString(`,{"name":"sda1","path":"/dev/sda1","type":"part","label":"oldpc2data","fstype":"ext4","mountpoints":["/mnt/old-data"]}]}]}`)
+	return b.String()
+}
+
+func TestUnmountDiskPartitionsUsesRawOutput(t *testing.T) {
+	fixture := longUnmountFixture()
+	if len(strings.Join(strings.Fields(fixture), " ")) <= 600 {
+		t.Fatalf("fixture must be longer than the 600 character Run limit")
+	}
+	r := &truncatingRunner{raw: fixture}
+	if err := NewRealDiskOps(r).unmountDiskPartitions(context.Background(), "/dev/sda"); err != nil {
+		t.Fatalf("unmountDiskPartitions: %v", err)
+	}
+	if r.rawUsed != 1 {
+		t.Errorf("lsblk called with RunRaw %d times, want 1", r.rawUsed)
+	}
+	found := false
+	for _, c := range r.calls {
+		if c == "umount /mnt/old-data" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("umount of the mounted partition was not called; calls = %v", r.calls)
+	}
+}
+
+func TestUnmountDiskPartitionsReportsListFailure(t *testing.T) {
+	r := &truncatingRunner{rawErr: fmt.Errorf("lsblk failed")}
+	err := NewRealDiskOps(r).unmountDiskPartitions(context.Background(), "/dev/sda")
+	if err == nil || !strings.Contains(err.Error(), "check mounted partitions of /dev/sda") {
+		t.Fatalf("error = %v, want lsblk failure to stop PrepareDisk", err)
+	}
+}
+
+func TestUnmountDiskPartitionsReportsBusyPartition(t *testing.T) {
+	r := &truncatingRunner{raw: longUnmountFixture(), rawErr: nil}
+	busy := &busyUmountRunner{truncatingRunner: r}
+	err := NewRealDiskOps(busy).unmountDiskPartitions(context.Background(), "/dev/sda")
+	if err == nil || !strings.Contains(err.Error(), "/dev/sda1 is in use (/mnt/old-data)") {
+		t.Fatalf("error = %v, want busy partition message", err)
+	}
+}
+
+// busyUmountRunner fails every umount command.
+type busyUmountRunner struct {
+	*truncatingRunner
+}
+
+func (r *busyUmountRunner) Run(ctx context.Context, name string, args ...string) (string, error) {
+	if name == "umount" {
+		r.calls = append(r.calls, strings.TrimSpace(name+" "+strings.Join(args, " ")))
+		return "", fmt.Errorf("target is busy")
+	}
+	return r.truncatingRunner.Run(ctx, name, args...)
 }

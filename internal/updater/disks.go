@@ -35,7 +35,7 @@ const (
 
 // GPT partition type GUIDs.
 const (
-	gptTypeBiosBoot = "E3C9E316-0B5C-4DB8-817D-F92DF00215AE"
+	gptTypeBiosBoot = "21686148-6449-6E6F-744E-656564454649"
 	gptTypeESP      = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 	gptTypeLinuxFS  = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
 )
@@ -302,9 +302,11 @@ func (o *RealDiskOps) firmwareDir() string {
 	return "/sys/firmware"
 }
 
-// ListDisks returns all block devices with their partitions.
+// ListDisks returns all block devices with their partitions. The JSON output
+// is much longer than 600 characters on a real PC, so it must be read raw:
+// Runner.Run collapses whitespace and truncates the output.
 func (o *RealDiskOps) ListDisks(ctx context.Context) ([]BlockDevice, error) {
-	out, err := o.runner().Run(ctx, "lsblk", "-J", "-b", "-o", "NAME,KNAME,PATH,SIZE,MODEL,RM,TRAN,TYPE,LABEL,FSTYPE,MOUNTPOINTS,PARTUUID,LOG-SEC")
+	out, err := sysrun.RunRawOutput(ctx, o.runner(), "lsblk", "-J", "-b", "-o", "NAME,KNAME,PATH,SIZE,MODEL,RM,TRAN,TYPE,LABEL,FSTYPE,MOUNTPOINTS,PARTUUID,LOG-SEC")
 	if err != nil {
 		return nil, fmt.Errorf("list disks: %w", err)
 	}
@@ -320,38 +322,49 @@ func (o *RealDiskOps) Cmdline(ctx context.Context) (string, error) {
 	return string(data), nil
 }
 
+// unmountDiskPartitions unmounts the mounted partitions of disk. An earlier
+// installation may have left partitions mounted (for example after the USB
+// stick was plugged in again). They must be unmounted before the partition
+// table can be replaced.
+func (o *RealDiskOps) unmountDiskPartitions(ctx context.Context, disk string) error {
+	// Read the JSON raw: Runner.Run truncates long output, which would break
+	// the parser and let PrepareDisk wipe a disk with mounted partitions.
+	out, err := sysrun.RunRawOutput(ctx, o.runner(), "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,MOUNTPOINTS", disk)
+	if err != nil {
+		return fmt.Errorf("check mounted partitions of %s: %w", disk, err)
+	}
+	disks, err := ParseLsblk([]byte(out))
+	if err != nil {
+		return fmt.Errorf("check mounted partitions of %s: %w", disk, err)
+	}
+	for _, dev := range disks {
+		for _, child := range dev.Children {
+			for _, mp := range child.Mountpoints {
+				mp = strings.TrimSpace(mp)
+				if mp == "" {
+					continue
+				}
+				path := child.Path
+				if path == "" {
+					path = "/dev/" + child.Name
+				}
+				if _, err := o.runner().Run(ctx, "umount", mp); err != nil {
+					return fmt.Errorf("%s is in use (%s): unmount it first: %w", path, mp, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // PrepareDisk unmounts old partitions of the disk, writes a new GPT partition
 // table with sfdisk and waits for the partition device nodes.
 func (o *RealDiskOps) PrepareDisk(ctx context.Context, disk string, plan PartitionPlan) (PartitionDevices, error) {
 	if _, err := os.Stat(disk); err != nil {
 		return PartitionDevices{}, fmt.Errorf("disk %s is not available: %w", disk, err)
 	}
-	// An earlier installation may have left partitions mounted (for example
-	// after the USB stick was plugged in again). They must be unmounted
-	// before the partition table can be replaced.
-	if out, err := o.runner().Run(ctx, "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,MOUNTPOINTS", disk); err == nil {
-		var parsed struct {
-			Blockdevices []BlockDevice `json:"blockdevices"`
-		}
-		if json.Unmarshal([]byte(out), &parsed) == nil {
-			for _, dev := range parsed.Blockdevices {
-				for _, child := range dev.Children {
-					for _, mp := range child.Mountpoints {
-						mp = strings.TrimSpace(mp)
-						if mp == "" {
-							continue
-						}
-						path := child.Path
-						if path == "" {
-							path = "/dev/" + child.Name
-						}
-						if _, err := o.runner().Run(ctx, "umount", mp); err != nil {
-							return PartitionDevices{}, fmt.Errorf("%s is in use (%s): unmount it first: %w", path, mp, err)
-						}
-					}
-				}
-			}
-		}
+	if err := o.unmountDiskPartitions(ctx, disk); err != nil {
+		return PartitionDevices{}, err
 	}
 	if _, err := o.runner().RunWithInput(ctx, []byte(plan.Script()), "sfdisk", "--wipe", "always", "--wipe-partitions", "always", disk); err != nil {
 		return PartitionDevices{}, fmt.Errorf("partition %s: %w", disk, err)
