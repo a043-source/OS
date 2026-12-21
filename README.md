@@ -38,6 +38,64 @@ wird über die SHA-256-Prüfsumme aus dem Release geprüft.
   abschalten und das GitHub-Repository ändern. Mit ausgeschalteten
   automatischen Updates startet Enter im Update-Menü den ganzen Ablauf.
 
+## Benutzerverwaltung
+
+Im Menü **Benutzerverwaltung** legst du Benutzer an, setzt Passwörter und
+bestimmst pro Benutzer, welche installierten Module er nutzen darf.
+
+- Der Administrator aus der Ersteinrichtung steht automatisch in der Liste:
+  Rolle `admin`, `modules: ["*"]` (alle Module). Er kann nicht gelöscht und
+  nicht eingeschränkt werden.
+- Neue Benutzer sind normale Benutzer (`user`) und starten ohne Modulzugriff.
+  Die erlaubten Module werden einzeln ein- und ausgeschaltet.
+- Passwörter werden nur als bcrypt-Hash gespeichert, nie im Klartext.
+
+### Gemeinsame Liste für Module
+
+Alle Module lesen dieselbe Datei:
+
+`/var/lib/oldpc2cloud/users.json` (Dateimodus 0600, Eigentümer root)
+
+Aufbau (Schema-Version 1):
+
+```json
+{
+  "version": 1,
+  "admin_username": "alice",
+  "users": [
+    {
+      "username": "alice",
+      "role": "admin",
+      "password_hash": "$2a$10$...",
+      "modules": ["*"],
+      "created_at": "2026-12-21T12:00:00Z",
+      "updated_at": "2026-12-21T12:00:00Z"
+    },
+    {
+      "username": "bob",
+      "role": "user",
+      "password_hash": "$2a$10$...",
+      "modules": ["file-cloud"],
+      "created_at": "2026-12-21T12:00:00Z",
+      "updated_at": "2026-12-21T12:00:00Z"
+    }
+  ]
+}
+```
+
+So melden Module Benutzer an:
+
+- Benutzer und Passwort aus dem Anmeldeformular des Moduls gegen
+  `password_hash` prüfen (bcrypt, zum Beispiel
+  `golang.org/x/crypto/bcrypt`). Leere Hashes oder unbekannte Benutzer werden
+  abgelehnt.
+- Zugriff auf das Modul mit der ID `<id>`: `role == "admin"` oder `modules`
+  enthält `"*"` oder `<id>`. Eine leere Liste bedeutet: kein Modulzugriff.
+- Die Datei bei jeder Anmeldung neu lesen. Änderungen in der
+  Benutzerverwaltung gelten dann sofort.
+- Module laufen als root (systemd-Einheit) und können die Datei deshalb lesen.
+- Das Format ändert sich nur mit einer neuen `version`.
+
 ## Voraussetzungen
 
 - Go 1.24.2 oder neuer

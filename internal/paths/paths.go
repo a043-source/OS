@@ -67,6 +67,9 @@ func (p Paths) OnboardingFile() string { return p.Host(stateDir + "/onboarding.j
 // LogFile is used for logs when stderr is not the systemd journal.
 func (p Paths) LogFile() string { return p.Host(stateDir + "/oldpc2cloud.log") }
 
+// UsersFile is the shared user list. Modules read this file to log users in.
+func (p Paths) UsersFile() string { return p.Host(stateDir + "/users.json") }
+
 // ModulesDir is the read-only directory scanned for installed module manifests.
 func (p Paths) ModulesDir() string { return p.Host(shareDir + "/modules") }
 

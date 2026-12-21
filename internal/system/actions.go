@@ -176,6 +176,37 @@ func (m *Manager) CreateAdmin(ctx context.Context, username, password string) er
 	return nil
 }
 
+// SetAdminPassword changes the password of an existing local administrator
+// account through chpasswd on standard input. The password never appears in
+// process arguments.
+func (m *Manager) SetAdminPassword(ctx context.Context, username, password string) error {
+	if err := ValidAdminUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateAdminPassword(username, password); err != nil {
+		return err
+	}
+	exists, err := m.userExists(username)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("administrator account %q does not exist", username)
+	}
+	cctx, cancel := m.commandContext(ctx)
+	defer cancel()
+	input := []byte(username + ":" + password + "\n")
+	defer func() {
+		for i := range input {
+			input[i] = 0
+		}
+	}()
+	if _, err := m.Runner.RunWithInput(cctx, input, "chpasswd"); err != nil {
+		return fmt.Errorf("set administrator password: %w", err)
+	}
+	return nil
+}
+
 // UserExists reports whether an account exists in the configured root.
 func (m *Manager) UserExists(username string) (bool, error) {
 	return m.userExists(username)

@@ -16,6 +16,7 @@ import (
 	"oldpc2cloud/internal/network"
 	"oldpc2cloud/internal/onboarding"
 	"oldpc2cloud/internal/system"
+	"oldpc2cloud/internal/users"
 )
 
 type obNetStage int
@@ -992,6 +993,13 @@ func (m *OnboardingModel) finishCmd() tea.Cmd {
 			progress.AdminCreated = true
 			if err := onboarding.Save(env.Paths.OnboardingFile(), &progress); err != nil {
 				return onboardingFinishedMsg{state: progressCopy(), err: fmt.Errorf("administrator created, but progress could not be saved: %w", err)}
+			}
+		}
+		// 3b. The server administrator is always the administrator of the
+		// shared user list that all modules read (role admin, all modules).
+		if progress.AdminUsername != "" {
+			if err := users.EnsureAdmin(env.Paths.UsersFile(), progress.AdminUsername, password); err != nil {
+				return onboardingFinishedMsg{state: progressCopy(), err: fmt.Errorf("save shared user list: %w", err)}
 			}
 		}
 		// 4. Mark setup complete only after every real operation succeeded.

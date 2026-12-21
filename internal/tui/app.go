@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"oldpc2cloud/internal/config"
 	"oldpc2cloud/internal/onboarding"
+	"oldpc2cloud/internal/users"
 )
 
 type appPhase int
@@ -73,6 +74,13 @@ func (a *App) loadAndPrepare() bool {
 	if err != nil {
 		a.setError("onboarding", err)
 		return false
+	}
+	// Keep the server administrator present in the shared user list that
+	// modules read. A non-empty password is only available during onboarding.
+	if state.AdminUsername != "" {
+		if err := users.EnsureAdmin(a.env.Paths.UsersFile(), state.AdminUsername, ""); err != nil {
+			a.env.logger().Warn("shared user list could not be updated", "error", err.Error())
+		}
 	}
 	a.env.applyRuntimeConfig(cfg)
 	a.cfg = cfg

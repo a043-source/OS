@@ -655,11 +655,11 @@ func TestModulesScreenLifecycle(t *testing.T) {
 		t.Fatalf("scanned modules = %+v", m.modules)
 	}
 	items := m.menuItems()
-	if len(items) != 12 {
-		t.Fatalf("menu items = %d, want 12 (10 built-in + 2 modules): %+v", len(items), items)
+	if len(items) != 13 {
+		t.Fatalf("menu items = %d, want 13 (11 built-in + 2 modules): %+v", len(items), items)
 	}
-	if items[7].target != targetModule || items[7].label != "Alpha Server" || items[8].label != "Gamma Tool" {
-		t.Fatalf("module menu entries = %+v", items[6:10])
+	if items[8].target != targetModule || items[8].label != "Alpha Server" || items[9].label != "Gamma Tool" {
+		t.Fatalf("module menu entries = %+v", items[7:11])
 	}
 
 	// Open Installed Modules (index 2).
@@ -865,8 +865,8 @@ func TestModulesScreenLifecycle(t *testing.T) {
 	mustContain(t, afterList, "Module uninstalled.", "modules list after uninstall")
 	mustContain(t, afterList, "Gamma Tool", "modules list after uninstall")
 	mustNotContain(t, afterList, "Alpha Server", "modules list after uninstall")
-	if items := m.menuItems(); len(items) != 11 {
-		t.Fatalf("menu items after uninstall = %d, want 11", len(items))
+	if items := m.menuItems(); len(items) != 12 {
+		t.Fatalf("menu items after uninstall = %d, want 12", len(items))
 	}
 
 	// Gamma has a missing dependency: its service actions are refused.
@@ -898,9 +898,9 @@ func TestModulesScreenLifecycle(t *testing.T) {
 	}
 
 	// Dynamic sidebar entry opens the module directly from the main menu.
-	// Items: Dashboard, App Store, Installed Modules, Network, Storage, System, Settings, Gamma Tool, Restart, Shutdown.
-	pressKeys(m, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown)
-	if m.menuIdx != 7 || m.selectedItem().target != targetModule || m.selectedItem().moduleID != "gamma" {
+	// Items: Dashboard, App Store, Installed Modules, Network, Storage, System, Settings, User Management, Gamma Tool, Updates, Restart, Shutdown.
+	pressKeys(m, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyDown)
+	if m.menuIdx != 8 || m.selectedItem().target != targetModule || m.selectedItem().moduleID != "gamma" {
 		t.Fatalf("sidebar selection: idx=%d item=%+v", m.menuIdx, m.selectedItem())
 	}
 	cmd = pressKeys(m, tea.KeyEnter)
@@ -911,7 +911,7 @@ func TestModulesScreenLifecycle(t *testing.T) {
 	m.Update(msg)
 	mustContain(t, stripANSI(m.View(100, 30)), "Gamma Tool", "sidebar module detail")
 	pressKeys(m, tea.KeyEsc)
-	if m.focusContent || m.menuIdx != 7 {
+	if m.focusContent || m.menuIdx != 8 {
 		t.Fatalf("Esc from sidebar module: focus=%v menuIdx=%d", m.focusContent, m.menuIdx)
 	}
 	preview := stripANSI(m.View(100, 30))

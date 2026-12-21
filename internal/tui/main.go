@@ -25,6 +25,7 @@ const (
 	targetStorage
 	targetSystem
 	targetSettings
+	targetUsers
 	targetUpdates
 	targetModule
 	targetRestart
@@ -112,6 +113,7 @@ type MainModel struct {
 	sto storageScreenState
 	st  storeState
 	upd updatesState
+	usr usersState
 
 	mouse mouseState
 }
@@ -138,6 +140,7 @@ func newMainModel(env Env, cfg *config.Config) *MainModel {
 		previewTarget: targetDashboard,
 	}
 	m.loadModules()
+	m.resetUsersInputs()
 	return m
 }
 
@@ -243,6 +246,7 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 		m.width, m.height = w, h
 		m.resizeSettingsInput()
 		m.resizeNetworkInputs()
+		m.resizeUsersInputs()
 		return nil
 
 	case tickMsg:
@@ -371,6 +375,7 @@ func (m *MainModel) menuItems() []menuItem {
 		{target: targetStorage, label: i18n.T(lang, "Storage", "Speicher")},
 		{target: targetSystem, label: i18n.T(lang, "System Information", "Systeminfo")},
 		{target: targetSettings, label: i18n.T(lang, "Settings", "Einstellungen")},
+		{target: targetUsers, label: i18n.T(lang, "User Management", "Benutzerverwaltung")},
 	}
 	for _, mod := range m.modules {
 		items = append(items, menuItem{target: targetModule, label: mod.Name, moduleID: mod.ID})
@@ -475,6 +480,8 @@ func (m *MainModel) openContent(it menuItem) tea.Cmd {
 	case targetSettings:
 		m.initSettingsState()
 		return nil
+	case targetUsers:
+		return m.initUsersState()
 	case targetUpdates:
 		return m.initUpdatesState()
 	case targetNetwork:
@@ -508,6 +515,12 @@ func (m *MainModel) updateContentKey(msg tea.KeyMsg) tea.Cmd {
 	switch m.activeTarget {
 	case targetSettings:
 		back, cmd := m.updateSettingsKey(msg)
+		if back {
+			m.leaveContent()
+		}
+		return cmd
+	case targetUsers:
+		back, cmd := m.updateUsersKey(msg)
 		if back {
 			m.leaveContent()
 		}
@@ -730,6 +743,7 @@ func (m *MainModel) View(w, h int) string {
 		m.width, m.height = w, h
 		m.resizeSettingsInput()
 		m.resizeNetworkInputs()
+		m.resizeUsersInputs()
 	}
 	s := m.styles
 	lang := m.cfg.System.Language
@@ -870,6 +884,8 @@ func (m *MainModel) contentTitle(target menuTarget, moduleID string, lang string
 		return i18n.T(lang, "System Information", "Systeminformationen")
 	case targetSettings:
 		return i18n.T(lang, "Settings", "Einstellungen")
+	case targetUsers:
+		return i18n.T(lang, "User Management", "Benutzerverwaltung")
 	case targetUpdates:
 		return i18n.T(lang, "Updates", "Aktualisierungen")
 	}
@@ -902,6 +918,8 @@ func (m *MainModel) renderScreenBody(target menuTarget, moduleID string, innerW,
 		return m.renderStorage(innerW, innerH, preview, lang)
 	case targetSettings:
 		return m.renderSettings(innerW, innerH, preview, lang)
+	case targetUsers:
+		return m.renderUsers(innerW, innerH, preview, lang)
 	case targetUpdates:
 		return m.renderUpdates(innerW, innerH, preview, lang)
 	case targetNetwork:
@@ -926,6 +944,8 @@ func (m *MainModel) activeOverlay(w, bodyH int, lang string) (string, bool) {
 	switch m.activeTarget {
 	case targetSettings:
 		return m.settingsOverlay(w, bodyH, lang)
+	case targetUsers:
+		return m.usersOverlay(w, bodyH, lang)
 	case targetModules, targetModule:
 		return m.modulesOverlay(w, bodyH, lang)
 	}
@@ -950,6 +970,8 @@ func (m *MainModel) footerHints(lang string) string {
 	switch m.activeTarget {
 	case targetSettings:
 		return m.settingsFooter(lang)
+	case targetUsers:
+		return m.usersFooter(lang)
 	case targetNetwork:
 		return m.networkFooter(lang)
 	case targetModules, targetModule:

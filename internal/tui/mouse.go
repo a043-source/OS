@@ -222,6 +222,12 @@ func (m *MainModel) mouseScroll(dir int) tea.Cmd {
 		}
 		_, cmd := m.updateSettingsKey(key)
 		return cmd
+	case targetUsers:
+		if m.usr.view == usersViewModules {
+			return nil
+		}
+		_, cmd := m.updateUsersKey(key)
+		return cmd
 	default:
 		return m.updateSimpleScreenKey(key)
 	}
@@ -259,6 +265,8 @@ func (m *MainModel) mouseClick(x, y int) tea.Cmd {
 		return m.clickModules(y, w, h)
 	case targetAppStore:
 		return m.clickStore(y, w, h)
+	case targetUsers:
+		return m.clickUsers(y, w, h)
 	}
 	// Dashboard, System information: no clickable rows.
 	return nil
@@ -333,8 +341,20 @@ func (m *MainModel) activeOverlayOpen() bool {
 		return m.set.applying || m.set.overlay != setOverlayNone
 	case targetModules, targetModule:
 		return m.mod.busy || m.mod.overlay != modOverlayNone
+	case targetUsers:
+		return m.usr.overlay != usersOverlayNone
 	}
 	return false
+}
+
+// clickUsers confirms the focused entry like Enter. Module checkboxes are
+// toggled with the keyboard so a click does not accidentally grant access.
+func (m *MainModel) clickUsers(y, w, h int) tea.Cmd {
+	if m.usr.view == usersViewModules {
+		return nil
+	}
+	_, cmd := m.updateUsersKey(tea.KeyMsg{Type: tea.KeyEnter})
+	return cmd
 }
 
 // bodyRow returns the 0-based body row for screen row y. The main layout is:
