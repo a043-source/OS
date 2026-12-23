@@ -692,7 +692,7 @@ func (m *MainModel) modulesOverlay(w, bodyH int, lang string) (string, bool) {
 func (m *MainModel) moduleSummaryLines(mod modules.Module, w int, lang string) []string {
 	s := m.styles
 	plain, hex := m.moduleStatus(mod, lang)
-	status := lipgloss.NewStyle().Foreground(color(hex)).Bold(true).Render(plain)
+	status := lipgloss.NewStyle().Foreground(color(hex)).Background(color(s.T.Surface)).Bold(true).Render(plain)
 	lines := []string{"  " + s.bold().Render(mod.Name+"  v"+mod.Version) + "  " + status}
 	for _, l := range wrapText(mod.Description, w-6) {
 		lines = append(lines, "  "+s.text().Render(l))

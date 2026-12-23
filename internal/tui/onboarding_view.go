@@ -60,7 +60,7 @@ func (m *OnboardingModel) View(w, h int) string {
 	left := s.pill("OLDPC2CLOUD")
 	right := s.muted().Render(fmt.Sprintf("%s  %d / %d", i18n.T(lang, "FIRST-TIME SETUP", "ERSTEINRICHTUNG"), m.step+1, onboarding.StepCount))
 	header := s.topBar(left, right, w)
-	footer := s.screenLine(" "+m.footerHints(lang), w)
+	footer := s.surfaceStyles().screenLine(" "+m.footerHints(lang), w)
 
 	bodyH := h - 4
 	if bodyH < 3 {
@@ -132,7 +132,7 @@ func (m *OnboardingModel) bodyForStep(innerW, innerH int, lang string) string {
 }
 
 func (m *OnboardingModel) progressLine(lang string) string {
-	s := m.styles
+	s := m.styles.surfaceStyles()
 	var b strings.Builder
 	b.WriteString("  ")
 	for i := 0; i < onboarding.StepCount; i++ {

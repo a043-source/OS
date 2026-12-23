@@ -753,7 +753,7 @@ func (m *MainModel) View(w, h int) string {
 	}
 
 	header := m.viewHeader(w, lang)
-	footer := s.screenLine(" "+m.footerHints(lang), w)
+	footer := s.surfaceStyles().screenLine(" "+m.footerHints(lang), w)
 
 	var bodyLines []string
 	switch {
