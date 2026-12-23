@@ -260,6 +260,7 @@ func (s Styles) loader(frame, width int) string {
 	if width < 4 {
 		width = 4
 	}
+	s = s.surfaceStyles()
 	const seg = 4
 	span := width - seg
 	pos := 0

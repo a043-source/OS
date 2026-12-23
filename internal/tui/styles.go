@@ -178,35 +178,38 @@ func (s Styles) screen() lipgloss.Style {
 func (s Styles) surfaceBg() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.Surface))
 }
+
+// text styles carry the panel surface background so that styled text drawn
+// over a surface never falls back to the terminal default background.
 func (s Styles) text() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Text))
+	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.Surface))
 }
 func (s Styles) bold() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Bold(true)
+	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.Surface)).Bold(true)
 }
 func (s Styles) muted() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Muted))
+	return lipgloss.NewStyle().Foreground(color(s.T.Muted)).Background(color(s.T.Surface))
 }
 func (s Styles) accent() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Accent))
+	return lipgloss.NewStyle().Foreground(color(s.T.Accent)).Background(color(s.T.Surface))
 }
 func (s Styles) accentBold() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Accent)).Bold(true)
+	return lipgloss.NewStyle().Foreground(color(s.T.Accent)).Background(color(s.T.Surface)).Bold(true)
 }
 func (s Styles) success() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Success))
+	return lipgloss.NewStyle().Foreground(color(s.T.Success)).Background(color(s.T.Surface))
 }
 func (s Styles) warning() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Warning))
+	return lipgloss.NewStyle().Foreground(color(s.T.Warning)).Background(color(s.T.Surface))
 }
 func (s Styles) danger() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Danger))
+	return lipgloss.NewStyle().Foreground(color(s.T.Danger)).Background(color(s.T.Surface))
 }
 func (s Styles) borderChar(ch string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.Border)).Render(ch)
+	return lipgloss.NewStyle().Foreground(color(s.T.Border)).Background(color(s.T.Surface)).Render(ch)
 }
 func (s Styles) selected(text string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.AccentText)).Background(color(s.T.Accent)).Bold(true).Render(text)
+	return s.surfaceBg().Foreground(color(s.T.AccentText)).Background(color(s.T.Accent)).Bold(true).Render(text)
 }
 func (s Styles) selectedSoft(text string) string {
 	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.AccentSoft)).Bold(true).Render(text)
@@ -254,7 +257,7 @@ func (s Styles) option(label string, selected, enabled bool, width int) string {
 		return s.selected(fit("> "+label, width))
 	}
 	if selected {
-		return lipgloss.NewStyle().Foreground(color(s.T.Warning)).Background(color(s.T.Elevated)).Bold(true).Render(fit("> "+label, width))
+		return s.surfaceBg().Foreground(color(s.T.Warning)).Background(color(s.T.Elevated)).Bold(true).Render(fit("> "+label, width))
 	}
 	if !enabled {
 		return s.muted().Render(fit("  "+label, width))
@@ -285,6 +288,13 @@ func (s Styles) screenLine(line string, width int) string {
 		return ""
 	}
 	return s.screen().Render(fit(line, width))
+}
+
+// surfaceStyles returns the same theme with Surface set to Background. Use it
+// for text that is drawn directly on the screen instead of in a panel.
+func (s Styles) surfaceStyles() Styles {
+	s.T.Surface = s.T.Background
+	return s
 }
 
 // fit truncates or pads a single line to exactly width terminal cells.

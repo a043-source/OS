@@ -448,7 +448,7 @@ func (m *MainModel) renderStorage(w, h int, preview bool, lang string) string {
 		barW = 48
 	}
 	details = append(details, "  "+s.bar(fs.UsedPercent, barW, pctColorHex(fs.UsedPercent, warn, crit, s)))
-	details = append(details, "  "+s.muted().Render(fit(i18n.T(lang, "Status", "Status"), 10))+" "+lipgloss.NewStyle().Foreground(color(statusColor)).Bold(true).Render(statusText))
+	details = append(details, "  "+s.muted().Render(fit(i18n.T(lang, "Status", "Status"), 10))+" "+lipgloss.NewStyle().Foreground(color(statusColor)).Background(color(s.T.Surface)).Bold(true).Render(statusText))
 
 	header := "  " + s.muted().Render(fmt.Sprintf(i18n.T(lang, "Mounted: %d  -  warn %d%%, critical %d%%", "Eingehängt: %d  -  Warnung %d%%, kritisch %d%%"), len(filesystems), m.cfg.Storage.WarnThresholdPercent, m.cfg.Storage.CriticalThresholdPercent))
 	listSpace := h - 1 - len(details) - 1
