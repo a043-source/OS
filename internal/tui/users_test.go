@@ -181,7 +181,7 @@ func TestUserManagementLifecycle(t *testing.T) {
 	}
 	pressKeys(m, tea.KeyEsc) // back to list
 
-	// Set a new password for bob.
+	// Set a new password for Bob
 	mustContain(t, stripANSI(m.View(100, 30)), "file-cloud", "list shows allowed modules")
 	if m.usr.listIdx != 1 {
 		t.Fatalf("listIdx = %d, want bob at 1", m.usr.listIdx)

@@ -38,15 +38,15 @@ func wifiDiagnosisLines(d *network.WifiDiagnostic, lang string) []string {
 		usb := strings.Join(d.USBIDs, ", ")
 		driver := d.USBDriver
 		if driver == "" {
-			driver = i18n.T(lang, "no driver bound", "kein Treiber gebunden")
+			driver = i18n.T(lang, "no driver found", "kein Treiber gefunden")
 		}
 		lines = append(lines, fmt.Sprintf(
 			i18n.T(lang, "USB adapter %s found (driver: %s)", "USB-Adapter %s gefunden (Treiber: %s)"),
 			usb, driver))
 	} else {
 		lines = append(lines, i18n.T(lang,
-			"No RTL8821AU USB adapter (for example TP-Link 2357:0120) found on USB.",
-			"Kein RTL8821AU-USB-Adapter (z. B. TP-Link 2357:0120) am USB gefunden."))
+			"No RTL8821AU USB adapter found on USB.",
+			"Kein RTL8821AU-USB-Adapter am USB gefunden."))
 	}
 
 	ifaces := i18n.T(lang, "none", "keine")
@@ -109,7 +109,7 @@ func wifiDiagnosisLines(d *network.WifiDiagnostic, lang string) []string {
 		lines = append(lines, i18n.T(lang, "Automatic help: ", "Automatische Hilfe: ")+strings.Join(labels, ", "))
 	}
 	if logText := strings.TrimSpace(d.KernelLog); logText != "" {
-		lines = append(lines, i18n.T(lang, "Kernel log: ", "Kernel-Log: ")+logText)
+		lines = append(lines, i18n.T(lang, "Kernel-log: ", "Kernel-log: ")+logText)
 	}
 	return lines
 }

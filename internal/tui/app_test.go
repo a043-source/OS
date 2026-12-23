@@ -628,7 +628,7 @@ func TestCtrlCOnlyExitsAlternateRoot(t *testing.T) {
 		t.Fatalf("Ctrl+C command returned %T, want tea.QuitMsg", cmd())
 	}
 
-	// Production paths are not alternates, so Ctrl+C must do nothing.
+	// Ctrl+C must do nothing.
 	prod := &App{env: Env{Paths: paths.New("/")}, phase: phaseMain, width: 80, height: 24, cfg: config.Default()}
 	prod.main = newMainModel(prod.env, prod.cfg)
 	_, cmd = prod.Update(tea.KeyMsg{Type: tea.KeyCtrlC})

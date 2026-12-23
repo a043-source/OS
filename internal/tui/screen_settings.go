@@ -134,7 +134,7 @@ func (m *MainModel) fieldValue(def settingDef, lang string) string {
 }
 
 // updateSettingsMsg handles asynchronous apply results. The bool reports
-// whether the message belonged to settings.
+// whether the message belonges to settings.
 func (m *MainModel) updateSettingsMsg(msg tea.Msg) (bool, tea.Cmd) {
 	applied, ok := msg.(settingsAppliedMsg)
 	if !ok {
@@ -181,7 +181,7 @@ func (m *MainModel) startSaveSettings() tea.Cmd {
 		m.env.logger().Error("saving settings failed", "error", err.Error())
 		return nil
 	}
-	// Apply everything the interface owns immediately.
+	// Apply everything the interface immediately.
 	m.cfg = newCfg
 	m.styles = newStyles(newCfg.Interface.Theme, newCfg.Interface.Accent)
 	m.loc = loadLocation(newCfg.System.Timezone)
@@ -491,7 +491,7 @@ func (m *MainModel) settingsFooter(lang string) string {
 	return s.keyHints("↑↓|"+i18n.T(lang, "Select", "Auswählen"), "Enter|"+i18n.T(lang, "Change / Save", "Ändern / Speichern"), "Esc|"+back)
 }
 
-// ---------- settings overlays ----------
+// ---------- settings overlay ----------
 
 func (m *MainModel) settingsOverlay(w, bodyH int, lang string) (string, bool) {
 	s := m.styles

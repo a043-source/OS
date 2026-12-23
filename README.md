@@ -1,21 +1,19 @@
 # OldPC2Cloud
 
-OldPC2Cloud macht aus einem alten PC einen kleinen Heimserver. Der PC startet
-direkt in eine Text-Oberfläche. Es gibt keinen Desktop und keine Anmeldung.
-
-Das Projekt ist ein Prototyp.
+OldPC2Cloud macht aus einem alten PC ein funktionierendes Homelab. Der PC bootet
+direkt in eine Text-Oberfläche. Es gibt keine GUI.
 
 ## Was es kann
 
-- Einrichtung beim ersten Start: Sprache, Tastatur, Netzwerk, Server-Name und
-  Benutzerkonto.
-- Übersicht über CPU, Speicher, Festplatten, Netzwerk und Laufzeit.
-- LAN und WLAN einrichten und die Internetverbindung prüfen.
-- Einstellungen für Design, Ton, Sprache und System.
-- App Store: Module aus GitHub-Releases installieren und aktualisieren.
-- System-Updates: die neueste ISO aus den GitHub-Releases laden,
-  installieren und den PC neu starten.
-- Module verwalten, neu starten und herunterfahren.
+  - Einrichtung beim ersten Start: Sprache, Tastatur, Netzwerk, Server-Name und
+    Benutzerkonto.
+  - Echtzeit Übersicht über CPU, Speicher, Festplatten, Netzwerk und Laufzeit.
+  - LAN und WLAN einrichten und aus den GitHub-Releases laden,
+    installieren und den PC neu starten.
+  - Module verwalten, neu starten und herunterfahren.
+  - Einstellungen für Design, Ton, Sprache und System.
+  - App Store: Module aus GitHub-Releases installieren und aktualisieren.
+  - System-Updates: die neueste ISO
 
 ## Updates
 
@@ -23,32 +21,32 @@ Im Menü **Aktualisierungen** prüft OldPC2Cloud die GitHub-Releases von
 `a043-source/OS` und lädt die neueste `oldpc2cloud.iso` herunter. Die Datei
 wird über die SHA-256-Prüfsumme aus dem Release geprüft.
 
-- **Vom USB-Stick gestartet:** OldPC2Cloud wird auf die interne Festplatte
-  installiert (GPT mit BIOS-Boot-Partition, EFI-Partition, Slot A und
-  Datenpartition, GRUB für BIOS und UEFI). Danach zeigt der Bildschirm: Zieh
-  den USB-Stick ab und drücke Enter. Erst dann startet der PC neu und lädt
-  von der internen Festplatte. Alle Daten auf der internen Festplatte werden
-  dabei gelöscht. Gespeicherte Einstellungen und Daten vom USB-Stick werden
-  übernommen.
-- **Von der internen Festplatte gestartet:** Das Update kommt in den freien
-  Slot (A/B). Beim Neustart lädt GRUB die neue Version. Erreicht sie die
-  Oberfläche nicht, nimmt GRUB beim nächsten Start automatisch wieder den
-  alten Slot.
-- Unter **Einstellungen → Aktualisierungen** kannst du automatische Updates
-  abschalten und das GitHub-Repository ändern. Mit ausgeschalteten
-  automatischen Updates startet Enter im Update-Menü den ganzen Ablauf.
+  - **Vom USB-Stick gestartet:** OldPC2Cloud wird auf die interne Festplatte
+    installiert (GPT mit BIOS-Boot-Partition, EFI-Partition, Slot A und
+    Datenpartition, GRUB für BIOS und UEFI). Danach zeigt der Bildschirm: Zieh
+    den USB-Stick ab und drücke Enter. Erst dann startet der PC neu und lädt
+    von der internen Festplatte. Alle Daten auf der internen Festplatte werden
+    dabei gelöscht. Gespeicherte Einstellungen und Daten vom USB-Stick werden
+    übernommen.
+  - **Von der internen Festplatte gestartet:** Das Update kommt in den freien
+    Slot (A/B). Beim Neustart lädt GRUB die neue Version. Erreicht sie die
+    Oberfläche nicht, nimmt GRUB beim nächsten Start automatisch wieder den
+    alten Slot.
+  - Unter **Einstellungen → Aktualisierungen** kannst du automatische Updates
+    abschalten und das GitHub-Repository ändern. Mit ausgeschalteten
+    automatischen Updates startet Enter im Update-Menü den ganzen Ablauf.
 
 ## Benutzerverwaltung
 
 Im Menü **Benutzerverwaltung** legst du Benutzer an, setzt Passwörter und
 bestimmst pro Benutzer, welche installierten Module er nutzen darf.
 
-- Der Administrator aus der Ersteinrichtung steht automatisch in der Liste:
-  Rolle `admin`, `modules: ["*"]` (alle Module). Er kann nicht gelöscht und
-  nicht eingeschränkt werden.
-- Neue Benutzer sind normale Benutzer (`user`) und starten ohne Modulzugriff.
-  Die erlaubten Module werden einzeln ein- und ausgeschaltet.
-- Passwörter werden nur als bcrypt-Hash gespeichert, nie im Klartext.
+  - Der Administrator aus der Ersteinrichtung steht automatisch in der Liste:
+    Rolle `admin`, `modules: ["*"]` (alle Module). Er kann nicht gelöscht und
+    nicht eingeschränkt werden.
+  - Neue Benutzer sind normale Benutzer (`user`) und starten ohne Modulzugriff.
+    Die erlaubten Module werden einzeln ein- und ausgeschaltet.
+  - Passwörter werden nur als bcrypt-Hash gespeichert, nie im Klartext.
 
 ### Gemeinsame Liste für Module
 
@@ -85,22 +83,22 @@ Aufbau (Schema-Version 1):
 
 So melden Module Benutzer an:
 
-- Benutzer und Passwort aus dem Anmeldeformular des Moduls gegen
-  `password_hash` prüfen (bcrypt, zum Beispiel
-  `golang.org/x/crypto/bcrypt`). Leere Hashes oder unbekannte Benutzer werden
-  abgelehnt.
-- Zugriff auf das Modul mit der ID `<id>`: `role == "admin"` oder `modules`
-  enthält `"*"` oder `<id>`. Eine leere Liste bedeutet: kein Modulzugriff.
-- Die Datei bei jeder Anmeldung neu lesen. Änderungen in der
-  Benutzerverwaltung gelten dann sofort.
-- Module laufen als root (systemd-Einheit) und können die Datei deshalb lesen.
-- Das Format ändert sich nur mit einer neuen `version`.
+  - Benutzer und Passwort aus dem Anmeldeformular des Moduls gegen
+    `password_hash` prüfen (bcrypt, zum Beispiel
+    `golang.org/x/crypto/bcrypt`). Leere Hashes oder unbekannte Benutzer werden
+    abgelehnt.
+  - Zugriff auf das Modul mit der ID `<id>`: `role == "admin"` oder `modules`
+    enthält `"*"` oder `<id>`. Eine leere Liste bedeutet: kein Modulzugriff.
+  - Die Datei bei jeder Anmeldung neu lesen. Änderungen in der
+    Benutzerverwaltung gelten dann sofort.
+  - Module laufen als root (systemd-Einheit) und können die Datei deshalb lesen.
+  - Das Format ändert sich nur mit einer neuen `version`.
 
 ## Voraussetzungen
 
-- Go 1.24.2 oder neuer
-- Linux für echte Systemänderungen (Hostname, Netzwerk, Benutzerkonto, Neustart)
-- Für die ISO: ein Debian- oder Ubuntu-Rechner mit Root-Rechten oder GitHub
+  - Go 1.24.2 oder neuer
+  - Linux für echte Systemänderungen (Hostname, Netzwerk, Benutzerkonto, Neustart)
+  - Für die ISO: ein Debian- oder Ubuntu-Rechner mit Root-Rechten oder GitHub
   Actions
 
 ## Projekt starten
@@ -135,11 +133,11 @@ Strg+C beendet die Vorschau.
 
 Die ISO wird am einfachsten über GitHub Actions gebaut:
 
-1. Projekt auf GitHub hochladen.
-2. Auf GitHub **Actions** öffnen, **Build ISO** wählen und **Run workflow**
-   klicken. Der Bau dauert 15 bis 30 Minuten.
-3. Nach dem Lauf das Artifact **oldpc2cloud-iso** herunterladen. Es enthält
-   `oldpc2cloud.iso`.
+  1. Projekt auf GitHub hochladen.
+  2. Auf GitHub **Actions** öffnen, **Build ISO** wählen und **Run workflow**
+     klicken. Der Bau dauert 15 bis 30 Minuten.
+  3. Nach dem Lauf das Artifact **oldpc2cloud-iso** herunterladen. Es enthält
+     `oldpc2cloud.iso`.
 
 Auf einem Debian- oder Ubuntu-Rechner geht es auch direkt:
 
@@ -151,11 +149,12 @@ Mehr zum Bauen steht in `build/README.md`.
 
 ## USB-Stick erstellen
 
-1. Rufus (<https://rufus.ie>) öffnen.
-2. `oldpc2cloud.iso` und den USB-Stick auswählen.
-3. Unter **Persistent partition size** einen Wert größer 0 eintragen, zum
-   Beispiel 8192 MB.
-4. Start klicken und im Dialog **ISO Image mode** wählen.
+  1. Rufus (<https://rufus.ie>) öffnen.
+  2. `oldpc2cloud.iso` und den USB-Stick auswählen.
+  3. Unter **Persistent partition size** einen Wert größer 0 eintragen, zum
+     Beispiel 8GB.
+  4. Start klicken und im Dialog **ISO Image mode** wählen.
+  5. Bestätigen "Alle Daten werden gelöscht"
 
 Rufus legt eine Persistenz-Partition an. Einstellungen, Einrichtung und
 Benutzerkonto bleiben dann nach einem Neustart erhalten.

@@ -5,11 +5,11 @@
     "hostname": "server",
     "language": "en-US",
     "timezone": "UTC",
-    "keyboard_layout": "us"
+    "keyboard_layout": "de"
   },
   "boot": {
     "show_logo": true,
-    "startup_delay": 10,
+    "startup_delay": 2,
     "start_on_boot": true
   },
   "sound": {
@@ -26,12 +26,12 @@
     "animations": true,
     "show_clock": true,
     "show_system_stats": true,
-    "refresh_interval_seconds": 1
+    "refresh_interval_seconds": 5
   },
   "network": {
     "dhcp": true,
     "wifi_enabled": true,
-    "ethernet_enabled": true,
+    "ethernet_enabled": false,
     "connectivity_check_url": "http://www.google.com",
     "dns": [
       "9.9.9.9",
@@ -40,8 +40,8 @@
   },
   "storage": {
     "warn_threshold_percent": 85,
-    "critical_threshold_percent": 95,
-    "show_virtual_filesystems": false
+    "critical_threshold_percent": 90,
+    "show_virtual_filesystems": true
   },
   "security": {
     "ssh_enabled": false,
@@ -57,13 +57,13 @@
     "enabled": true,
     "github_account": "a043-source",
     "github_topic": "module-os",
-    "check_seconds": 30
+    "check_seconds": 20
   },
   "modules": {
     "log_lines": 200
   },
   "advanced": {
-    "log_level": "info",
+    "log_level": "debug",
     "command_timeout_seconds": 30
   }
 }

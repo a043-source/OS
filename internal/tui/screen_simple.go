@@ -14,7 +14,7 @@ import (
 	"oldpc2cloud/internal/sysrun"
 )
 
-// ---------- formatting helpers ----------
+// ---------- formatting helper ----------
 
 func formatBytes(n uint64) string {
 	const unit = 1024
@@ -98,8 +98,8 @@ func pctColorHex(pct, warn, crit float64, s Styles) string {
 	return s.T.Accent
 }
 
-// kvLines renders a label/value pair, wrapping long values onto continuation
-// lines that line up under the value column.
+// kvLines renders a label/value pair, wrapping long values onto continuation lines that line up
+// under the value column.
 func kvLines(label, value string, labelW, width int, s Styles) []string {
 	if labelW < 1 {
 		labelW = 1
@@ -255,7 +255,7 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 	return strings.Join(sliceForView(lines, h, offset), "\n")
 }
 
-// ---------- system information ----------
+// ---------- system info ----------
 
 func (m *MainModel) renderSystemInfo(w, h int, preview bool, lang string) string {
 	s := m.styles

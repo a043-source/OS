@@ -19,7 +19,7 @@ import (
 )
 
 // storeState is the App Store screen state. The store checks GitHub every
-// cfg.Store.CheckSeconds seconds for modules on the configured account
+// few seconds for modules on the configured account
 // (topic module-os) and for new releases of installed modules.
 type storeState struct {
 	repos     []store.ModuleRepo
@@ -36,13 +36,13 @@ type storeState struct {
 	lastCheck time.Time
 }
 
-// storeCheckMsg is the background check result.
+// storeCheckMsg is the background check res.
 type storeCheckMsg struct {
 	repos []store.ModuleRepo
 	err   error
 }
 
-// storeInstallMsg is the result of installing or updating one module.
+// storeInstallMsg is the result of installing or updating a module.
 type storeInstallMsg struct {
 	repo store.ModuleRepo
 	err  error
@@ -61,7 +61,7 @@ func (m *MainModel) storeReady() bool {
 	return m.cfg.Store.Enabled
 }
 
-// storeCheckInterval is how often the App Store asks GitHub for changes.
+// storeCheckInterval is how often the Store asks GH for changes.
 func (m *MainModel) storeCheckInterval() time.Duration {
 	sec := m.cfg.Store.CheckSeconds
 	if sec < 10 {
@@ -70,7 +70,7 @@ func (m *MainModel) storeCheckInterval() time.Duration {
 	return time.Duration(sec) * time.Second
 }
 
-// storeDue reports whether the next store check is due.
+// storeDue reports whether a store check is due.
 func (m *MainModel) storeDue() bool {
 	if !m.storeReady() || m.st.checking {
 		return false
@@ -167,7 +167,7 @@ func (m *MainModel) installedFor(repo store.ModuleRepo) (modules.Module, bool) {
 
 // startStoreInstall runs the real install: download the newest release asset,
 // verify its checksum, unpack it and start the module service. For an
-// installed module with a newer release it updates the module.
+// installed module with a new release it updates the module.
 func (m *MainModel) startStoreInstall(repo store.ModuleRepo) tea.Cmd {
 	lang := m.cfg.System.Language
 	manager := m.env.Modules

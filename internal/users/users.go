@@ -2,7 +2,7 @@
 //
 // The list lives in /var/lib/oldpc2cloud/users.json (inside the configured
 // root). Every module can read the same file to log users in: passwords are
-// stored as bcrypt hashes, never in plain text. The administrator created
+// stored as bcrypt hashes, not in plain text. The administrator created
 // during first-boot setup is always present with role "admin" and access to
 // all modules (modules: ["*"]).
 package users
@@ -26,10 +26,10 @@ import (
 )
 
 const (
-	// CurrentVersion is the schema version written to users.json.
+	// CurrentVersion is the schema version in users.json.
 	CurrentVersion = 1
 
-	// RoleAdmin may use every module.
+	// Admin may use every module.
 	RoleAdmin = "admin"
 	// RoleUser may only use the modules listed for the account.
 	RoleUser = "user"
@@ -55,7 +55,7 @@ var reservedNames = map[string]bool{
 }
 
 // User is one account in the shared list. Modules verify PasswordHash with
-// bcrypt and check Modules (or RoleAdmin) before granting access.
+// bcrypt and check Modules (or RoleAdmin) before giving access.
 type User struct {
 	Username     string   `json:"username"`
 	Role         string   `json:"role"`
@@ -65,7 +65,7 @@ type User struct {
 	UpdatedAt    string   `json:"updated_at,omitempty"`
 }
 
-// IsAdmin reports whether the user has the administrator role.
+// IsAdmin reports whether the user has the admin rights.
 func (u *User) IsAdmin() bool {
 	return u != nil && u.Role == RoleAdmin
 }
@@ -77,24 +77,22 @@ type File struct {
 	Users         []User `json:"users"`
 }
 
-// ValidateUsername checks the account name rules shared with the onboarding
-// administrator account.
+// ValidateUsername checks the account name rules shared with the onboarding administrator account.
 func ValidateUsername(name string) error {
 	if name == "" {
-		return errors.New("username must not be empty")
+		return errors.New("username can't be empty")
 	}
 	if len(name) > 32 || !usernamePattern.MatchString(name) {
 		return errors.New("use 1-32 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore")
 	}
 	if reservedNames[name] {
-		return errors.New("this username is reserved for a system account")
+		return errors.New("the username is reserved for a system account")
 	}
 	return nil
 }
 
-// ValidatePassword enforces the password policy used for the administrator
-// account: 8-128 characters, at least one letter and one digit, no control
-// characters and not identical to the username.
+// ValidatePassword enforces the password policy used for the administrator account: 8-128 characters,
+// at least one letter and one digit, no control characters and not identical to the username.
 func ValidatePassword(username, password string) error {
 	if !utf8.ValidString(password) {
 		return errors.New("password must be valid UTF-8")
@@ -122,16 +120,15 @@ func ValidatePassword(username, password string) error {
 		return errors.New("password must contain at least one letter and one digit")
 	}
 	if strings.EqualFold(password, username) {
-		return errors.New("password must not be the same as the username")
+		return errors.New("password cant't be the same as the username")
 	}
 	return nil
 }
 
-// HashPassword returns a bcrypt hash for a new or changed password.
+// HashPassword returns a bcrypt hash for  changed passwords.
 func HashPassword(password string) (string, error) {
 	if len(password) > 72 {
-		// bcrypt ignores everything after 72 bytes, which would silently
-		// weaken long passphrases.
+		// bcrypt ignores everything after 72 bytes, which would weaken long passphrases.
 		return "", errors.New("password must have at most 72 bytes for bcrypt")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -141,7 +138,7 @@ func HashPassword(password string) (string, error) {
 	return string(hash), nil
 }
 
-// CheckPassword reports whether password matches the stored bcrypt hash.
+// CheckPassword reports whether password matches the stored hash.
 func CheckPassword(u *User, password string) bool {
 	if u == nil || u.PasswordHash == "" || password == "" {
 		return false
@@ -166,8 +163,8 @@ func Allowed(u *User, moduleID string) bool {
 	return false
 }
 
-// NormalizeModules removes duplicates and invalid entries and returns a
-// sorted list. A nil input becomes an empty, non-nil slice so JSON writes [].
+// NormalizeModules removes duplicates and invalid entries and returns a sorted list.
+// A nil input becomes an empty, non-nil slice so JSON writes [].
 func NormalizeModules(modules []string) ([]string, error) {
 	seen := map[string]bool{}
 	out := make([]string, 0, len(modules))
@@ -205,7 +202,7 @@ func NewFile() *File {
 	return &File{Version: CurrentVersion, Users: []User{}}
 }
 
-// Validate checks the schema and every account before the file is trusted.
+// Validate checks the schema and every account before the files are trusted.
 func (f *File) Validate() error {
 	if f == nil {
 		return errors.New("user list is nil")
@@ -255,7 +252,7 @@ func (f *File) Validate() error {
 	return nil
 }
 
-// Load reads users.json. A missing file is an empty list, not an error.
+// Load reads users.json. A missing file --> empty list
 func Load(path string) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -332,7 +329,7 @@ func (f *File) Find(username string) (*User, bool) {
 	return nil, false
 }
 
-// Admin returns the server administrator account.
+// Admin returns the server admin account.
 func (f *File) Admin() *User {
 	if f == nil {
 		return nil
@@ -350,8 +347,8 @@ func (f *File) Admin() *User {
 	return nil
 }
 
-// AddUser creates a normal user account with a bcrypt password hash. Allowed
-// modules may be empty; they can be changed later with SetModules.
+// AddUser creates a normal user account with a bcrypt password hash. Allowed modules may be empty;
+// they can be changed later with SetModules.
 func (f *File) AddUser(username, password string, modules []string) (*User, error) {
 	if f == nil {
 		return nil, errors.New("user list is nil")
@@ -405,8 +402,7 @@ func (f *File) SetPassword(username, password string) error {
 	return nil
 }
 
-// SetModules replaces the modules a normal user may use. The administrator
-// account always keeps access to all modules.
+// SetModules replaces the modules a normal user may use.
 func (f *File) SetModules(username string, modules []string) error {
 	u, ok := f.Find(username)
 	if !ok {
