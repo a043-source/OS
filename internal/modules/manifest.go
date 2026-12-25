@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -45,6 +46,18 @@ type Manifest struct {
 	ConfigDefaults string        `json:"config_defaults,omitempty"`
 }
 
+// VMInfo describes a module that boots an ISO image in a virtual machine.
+// It is read from vm.json in the module directory. ISO is the path of the
+// image relative to the module state directory; WebPort is the optional port
+// of the web interface shown to the user (0 means none).
+type VMInfo struct {
+	ISO     string `json:"iso"`
+	WebPort int    `json:"web_port,omitempty"`
+	// Boot selects the boot source: "cdrom" (or empty) boots the ISO image,
+	// "disk" boots the system already written to the virtual disk.
+	Boot string `json:"boot,omitempty"`
+}
+
 // Module is a validated installed module with resolved paths.
 type Module struct {
 	Manifest
@@ -55,6 +68,36 @@ type Module struct {
 	ConfigDefaultsPath  string
 	ConfigPath          string
 	MissingDependencies []string
+	// VM is set when the module runs an ISO image in a virtual machine.
+	VM *VMInfo
+}
+
+// IsVM reports whether the module runs an ISO image in a virtual machine.
+func (m Module) IsVM() bool { return m.VM != nil }
+
+// ValidateVMInfo checks a vm.json descriptor. The ISO path must stay inside
+// the module state directory.
+func ValidateVMInfo(v *VMInfo) error {
+	if v == nil {
+		return errors.New("VM description is nil")
+	}
+	iso := v.ISO
+	if iso == "" || iso != strings.TrimSpace(iso) || strings.ContainsAny(iso, "\\\x00") || strings.HasPrefix(iso, "/") {
+		return errors.New("iso must be a clean relative path inside the module state directory")
+	}
+	clean := path.Clean(iso)
+	if clean != iso || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return errors.New("iso must be a clean relative path inside the module state directory")
+	}
+	if v.WebPort < 0 || v.WebPort > 65535 {
+		return errors.New("web_port must be between 0 and 65535")
+	}
+	switch v.Boot {
+	case "", "cdrom", "disk":
+	default:
+		return errors.New("boot must be \"cdrom\" or \"disk\"")
+	}
+	return nil
 }
 
 // Semver is a parsed module/application version.

@@ -232,9 +232,14 @@ func (m *MainModel) updateStoreKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 	if m.st.busy {
 		return false, nil
 	}
+	if m.local.open {
+		return m.updateLocalKey(msg)
+	}
 	switch msg.String() {
 	case "esc", "backspace":
 		return true, nil
+	case "l", "tab":
+		return false, m.openLocalBrowser()
 	case "up", "k":
 		if m.st.sel > 0 {
 			m.st.sel--
@@ -264,10 +269,17 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 	s := m.styles
 	owner := m.cfg.Store.GitHubAccount
 	topic := m.cfg.Store.GitHubTopic
+	if !preview && m.local.open {
+		return m.renderLocalBrowser(w, h, preview, lang)
+	}
 	lines := []string{""}
 	if !m.cfg.Store.Enabled {
 		lines = append(lines, "  "+s.bold().Render(i18n.T(lang, "The App Store is switched off.", "Der App Store ist ausgeschaltet.")))
 		for _, l := range wrapText(i18n.T(lang, "Enable store in Settings to list modules.", "Aktiviere den Store in den Einstellungen, um Module anzuzeigen."), w-6) {
+			lines = append(lines, "  "+s.muted().Render(l))
+		}
+		lines = append(lines, "")
+		for _, l := range wrapText(i18n.T(lang, "Press L to browse local files and USB drives for ISO images.", "Drücke L, um lokale Dateien und USB-Sticks nach ISO-Abbildern zu durchsuchen."), w-6) {
 			lines = append(lines, "  "+s.muted().Render(l))
 		}
 		return strings.Join(lines, "\n")
@@ -289,6 +301,9 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 		lines = append(lines, "  "+status)
 	}
 	lines = append(lines, kvLines(i18n.T(lang, "Source", "Quelle"), fmt.Sprintf("github.com/%s  -  %s: %s", owner, i18n.T(lang, "topic", "Topic"), topic), 10, w, s)...)
+	for _, l := range wrapText(i18n.T(lang, "Press L to browse local files and USB drives for ISO images.", "Drücke L, um lokale Dateien und USB-Sticks nach ISO-Abbildern zu durchsuchen."), w-6) {
+		lines = append(lines, "  "+s.muted().Render(l))
+	}
 	if m.st.errMsg != "" {
 		lines = append(lines, s.errorLines(m.st.errMsg, w)...)
 	}
@@ -410,9 +425,12 @@ func (m *MainModel) storeFooter(lang string) string {
 	if m.st.busy || m.st.checking {
 		return s.muted().Render(i18n.T(lang, "Please wait - the App Store is working.", "Bitte warten - der App Store arbeitet."))
 	}
+	if m.local.open {
+		return m.localFooter(lang)
+	}
 	enter := i18n.T(lang, "Install / Update", "Installieren / Aktualisieren")
 	if len(m.st.repos) == 0 {
 		enter = i18n.T(lang, "Check again", "Erneut prüfen")
 	}
-	return s.keyHints("↑↓|"+i18n.T(lang, "Select", "Auswählen"), "Enter|"+enter, "R|"+i18n.T(lang, "Check now", "Jetzt prüfen"), "Esc|"+i18n.T(lang, "Back", "Zurück"))
+	return s.keyHints("↑↓|"+i18n.T(lang, "Select", "Auswählen"), "Enter|"+enter, "L|"+i18n.T(lang, "Local files", "Lokale Dateien"), "R|"+i18n.T(lang, "Check now", "Jetzt prüfen"), "Esc|"+i18n.T(lang, "Back", "Zurück"))
 }

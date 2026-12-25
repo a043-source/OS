@@ -137,6 +137,21 @@ func (m *Manager) loadModule(dir, dirName string) (*Module, error) {
 		}
 		mod.ConfigDefaultsPath = defaultsPath
 	}
+	// An optional vm.json marks the module as an ISO image running in a
+	// virtual machine. A present but invalid descriptor rejects the module.
+	vmPath := filepath.Join(dir, "vm.json")
+	if data, err := readLimited(vmPath, int64(manifestMaxBytes)); err == nil {
+		var info VMInfo
+		if err := decodeStrict(data, &info); err != nil {
+			return nil, fmt.Errorf("parse vm.json: %w", err)
+		}
+		if err := ValidateVMInfo(&info); err != nil {
+			return nil, fmt.Errorf("vm.json: %w", err)
+		}
+		mod.VM = &info
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("vm.json: %w", err)
+	}
 	return mod, nil
 }
 
@@ -237,6 +252,24 @@ func (m *Manager) Restart(ctx context.Context, mod Module) error {
 		return fmt.Errorf("missing dependencies: %s", strings.Join(mod.MissingDependencies, ", "))
 	}
 	return m.systemctl(ctx, mod, "restart")
+}
+
+// Enable reloads systemd and enables the module service for the next boot
+// without starting it. Image modules use this after installation so the user
+// starts the virtual machine explicitly.
+func (m *Manager) Enable(ctx context.Context, mod Module) error {
+	if err := m.requireUnit(mod); err != nil {
+		return err
+	}
+	cctx, cancel := m.context(ctx)
+	defer cancel()
+	if _, err := m.Runner.Run(cctx, "systemctl", "daemon-reload"); err != nil {
+		return fmt.Errorf("reload systemd: %w", err)
+	}
+	if _, err := m.Runner.Run(cctx, "systemctl", "enable", mod.Unit); err != nil {
+		return fmt.Errorf("enable module service: %w", err)
+	}
+	return nil
 }
 
 // Logs returns recent journal lines for a module's service unit.

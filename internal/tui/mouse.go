@@ -243,6 +243,11 @@ func (m *MainModel) mouseClick(x, y int) tea.Cmd {
 	if m.confirm != nil {
 		return m.updateConfirmKey(tea.KeyMsg{Type: tea.KeyEnter})
 	}
+	if m.focusContent && m.activeTarget == targetAppStore && m.local.naming {
+		// The module name dialog edits text; a click must not install the ISO
+		// by accident.
+		return nil
+	}
 	if m.activeOverlayOpen() {
 		// Settings/modules overlays confirm with Enter.
 		return m.updateContentKey(tea.KeyMsg{Type: tea.KeyEnter})
@@ -276,6 +281,11 @@ func (m *MainModel) mouseClick(x, y int) tea.Cmd {
 // confirms it like Enter. Rows without a match confirm the current selection.
 func (m *MainModel) clickStore(y, w, h int) tea.Cmd {
 	if m.st.busy {
+		return nil
+	}
+	if m.local.open {
+		// The local browser is keyboard driven so a stray click cannot open or
+		// install the highlighted ISO image.
 		return nil
 	}
 	br, ok := bodyRow(y, h)
@@ -343,6 +353,8 @@ func (m *MainModel) activeOverlayOpen() bool {
 		return m.mod.busy || m.mod.overlay != modOverlayNone
 	case targetUsers:
 		return m.usr.overlay != usersOverlayNone
+	case targetAppStore:
+		return m.local.installing || m.local.naming
 	}
 	return false
 }

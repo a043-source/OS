@@ -219,6 +219,26 @@ image and the GRUB beep; both the BIOS/ISOLINUX and the UEFI/GRUB paths use a
 plain black screen until OldPC2Cloud starts. No login prompt or shell is shown
 during normal operation.
 
+## ISO image modules
+
+The image ships `qemu-system-x86`, `qemu-utils`, `ovmf` and `xz-utils` so the
+App Store can install normal ISO files (for example Home Assistant OS) from a
+USB stick or the local import folder and run them as VM modules. The Home
+Assistant Installer ISO bundles a compressed HAOS image (`haos_*.img.xz`);
+the installer writes it to the VM disk with `xz -dc` and `qemu-img convert`
+and marks the module to boot from that disk. Each module runs as a
+systemd unit that starts `/usr/bin/oldpc2cloud vm-run <id>`; the module screen
+shows `View (VM console)`, which runs `/usr/bin/oldpc2cloud vm-console
+<socket>` and connects to the serial console of the VM.
+
+The chroot hook fails the build when `qemu-system-x86_64`, `qemu-img`, `xz`,
+`ip`, `mount`, `umount`, `lsblk` or the OVMF firmware (`OVMF_CODE*.fd`) is
+missing.
+QEMU uses KVM when `/dev/kvm` is accessible and falls back to software
+emulation otherwise. With an Ethernet cable connected the VM is bridged via
+`macvtap` and gets its own LAN IP; otherwise it uses QEMU user-mode NAT with
+host port forwards (default 8123).
+
 ## Notes and limitations
 
 - This is a live image. With a persistence partition on the USB stick (Rufus

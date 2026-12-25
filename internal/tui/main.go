@@ -112,13 +112,14 @@ type MainModel struct {
 	sysScroll   int
 	storeScroll int
 
-	set settingsState
-	net networkScreenState
-	mod modulesState
-	sto storageScreenState
-	st  storeState
-	upd updatesState
-	usr usersState
+	set   settingsState
+	net   networkScreenState
+	mod   modulesState
+	sto   storageScreenState
+	st    storeState
+	upd   updatesState
+	usr   usersState
+	local localState
 
 	mouse mouseState
 }
@@ -185,6 +186,12 @@ func (m *MainModel) Init() tea.Cmd {
 	// next check every cfg.Store.CheckSeconds seconds.
 	if cmd := m.startStoreCheck(); cmd != nil {
 		cmds = append(cmds, cmd)
+	}
+	// Record the USB drives that are already attached, so the file browser
+	// opens automatically only for sticks that are plugged in later.
+	if !m.env.Paths.IsAltRoot() {
+		m.local.pollAt = time.Now()
+		cmds = append(cmds, m.scanLocalPlacesCmd(true))
 	}
 	return tea.Batch(cmds...)
 }
@@ -292,6 +299,10 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 				cmds = append(cmds, cmd)
 			}
 		}
+		if m.localPollDue() {
+			m.local.pollAt = time.Now()
+			cmds = append(cmds, m.scanLocalPlacesCmd(true))
+		}
 		if cmd := m.updatesTick(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -358,6 +369,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	if handled, cmd := m.updateStoreMsg(msg); handled {
+		return cmd
+	}
+	if handled, cmd := m.updateLocalMsg(msg); handled {
 		return cmd
 	}
 	if handled, cmd := m.updateUpdatesMsg(msg); handled {
@@ -529,6 +543,10 @@ func (m *MainModel) openContent(it menuItem) tea.Cmd {
 func (m *MainModel) leaveContent() {
 	m.focusContent = false
 	m.activeModuleID = ""
+	m.local.open = false
+	m.local.naming = false
+	m.local.searching = false
+	m.local.installing = false
 	// If an overlay-owned operation is in flight it refuses to leave; this is
 	// only called after the active screen allowed it.
 	m.clampAfterModulesChanged()
@@ -968,6 +986,8 @@ func (m *MainModel) activeOverlay(w, bodyH int, lang string) (string, bool) {
 		return m.usersOverlay(w, bodyH, lang)
 	case targetModules, targetModule:
 		return m.modulesOverlay(w, bodyH, lang)
+	case targetAppStore:
+		return m.storeLocalOverlay(w, bodyH, lang)
 	}
 	return "", false
 }

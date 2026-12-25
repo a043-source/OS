@@ -53,6 +53,14 @@ for tool in mkfs.vfat mkfs.ext4; do
 	[ -x "$(command -v "$tool")" ] || fail "$tool is not executable"
 done
 
+# Tools for ISO image modules (virtual machines from local ISO files).
+for tool in qemu-system-x86_64 qemu-img xz ip mount umount lsblk; do
+	command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing; add qemu-system-x86, qemu-utils, xz-utils and iproute2 to the package list"
+done
+if ! find /usr/share -maxdepth 3 -type f -name 'OVMF_CODE*.fd' 2>/dev/null | grep -q .; then
+	fail "OVMF UEFI firmware is missing; add ovmf to the package list"
+fi
+
 set -- /usr/share/oldpc2cloud/themes/*.json
 [ -f "$1" ] || fail "no theme files found in /usr/share/oldpc2cloud/themes"
 theme_count=$#

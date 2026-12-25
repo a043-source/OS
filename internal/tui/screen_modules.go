@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,6 +15,8 @@ import (
 
 	"oldpc2cloud/internal/i18n"
 	"oldpc2cloud/internal/modules"
+	"oldpc2cloud/internal/sysrun"
+	"oldpc2cloud/internal/vmm"
 )
 
 type moduleView int
@@ -77,6 +82,32 @@ type moduleConfigMsg struct {
 	path string
 	data []byte
 	err  error
+}
+
+// vmConsoleDoneMsg is sent after the View action closed the VM console and the
+// console handed the terminal back to the interface.
+type vmConsoleDoneMsg struct {
+	id  string
+	err error
+}
+
+// moduleActionKind identifies one row of the module action list.
+type moduleActionKind int
+
+const (
+	modActStart moduleActionKind = iota
+	modActStop
+	modActRestart
+	modActView
+	modActLogs
+	modActConfig
+	modActUninstall
+)
+
+type moduleActionItem struct {
+	kind    moduleActionKind
+	label   string
+	enabled bool
 }
 
 func (m *MainModel) moduleTickCmd() tea.Cmd {
@@ -268,6 +299,17 @@ func (m *MainModel) updateModulesMsg(msg tea.Msg) (bool, tea.Cmd) {
 		m.mod.overlay = modOverlayLogs
 		return true, nil
 
+	case vmConsoleDoneMsg:
+		m.mod.busy = false
+		if msg.err != nil {
+			m.mod.errMsg = i18n.T(lang, "The VM console ended with an error: ", "Die VM-Konsole wurde mit einem Fehler beendet: ") + msg.err.Error()
+			m.mod.notice = ""
+		} else {
+			m.mod.errMsg = ""
+			m.mod.notice = i18n.T(lang, "Returned from the VM console.", "Zurück von der VM-Konsole.")
+		}
+		return true, m.refreshStatusesCmd()
+
 	case moduleConfigMsg:
 		m.mod.busy = false
 		if msg.err != nil {
@@ -291,29 +333,35 @@ func (m *MainModel) updateModulesMsg(msg tea.Msg) (bool, tea.Cmd) {
 	return false, nil
 }
 
-func (m *MainModel) moduleActionLabels(mod modules.Module, lang string) []string {
-	return []string{
-		i18n.T(lang, "Start service", "Dienst starten"),
-		i18n.T(lang, "Stop service", "Dienst stoppen"),
-		i18n.T(lang, "Restart service", "Dienst neu starten"),
-		i18n.T(lang, "View logs", "Protokolle anzeigen"),
-		i18n.T(lang, "View configuration", "Konfiguration anzeigen"),
-		i18n.T(lang, "Uninstall module", "Modul deinstallieren"),
-	}
-}
-
-func (m *MainModel) moduleActionEnabled(mod modules.Module, idx int) bool {
+// moduleActionItems returns the action list of a module. Regular modules show
+// start, stop, restart, logs, configuration and uninstall. Modules that run an
+// ISO image in a virtual machine get a View row that attaches the VM console.
+func (m *MainModel) moduleActionItems(mod modules.Module) []moduleActionItem {
+	lang := m.cfg.System.Language
 	hasService := mod.UnitInstalled
 	hasDeps := len(mod.MissingDependencies) == 0
-	switch idx {
-	case 0, 2:
-		return hasService && hasDeps
-	case 1, 3:
-		return hasService
-	case 4, 5:
-		return true
+	running := false
+	if st, ok := m.mod.statuses[mod.ID]; ok && st.ActiveState == "active" {
+		running = true
 	}
-	return false
+	items := []moduleActionItem{
+		{kind: modActStart, label: i18n.T(lang, "Start service", "Dienst starten"), enabled: hasService && hasDeps},
+		{kind: modActStop, label: i18n.T(lang, "Stop service", "Dienst stoppen"), enabled: hasService},
+		{kind: modActRestart, label: i18n.T(lang, "Restart service", "Dienst neu starten"), enabled: hasService && hasDeps},
+	}
+	if mod.IsVM() {
+		items = append(items, moduleActionItem{
+			kind:    modActView,
+			label:   i18n.T(lang, "View (VM console)", "View (VM-Konsole)"),
+			enabled: hasService && hasDeps && running,
+		})
+	}
+	items = append(items,
+		moduleActionItem{kind: modActLogs, label: i18n.T(lang, "View logs", "Protokolle anzeigen"), enabled: hasService},
+		moduleActionItem{kind: modActConfig, label: i18n.T(lang, "View configuration", "Konfiguration anzeigen"), enabled: true},
+		moduleActionItem{kind: modActUninstall, label: i18n.T(lang, "Uninstall module", "Modul deinstallieren"), enabled: true},
+	)
+	return items
 }
 
 func (m *MainModel) startModuleAction(mod modules.Module, action string) tea.Cmd {
@@ -365,6 +413,34 @@ func (m *MainModel) startModuleLogs(mod modules.Module) tea.Cmd {
 		return moduleLogsMsg{id: modCopy.ID, text: text, err: err}
 	}
 	return m.beginModuleBusy(i18n.T(lang, "Reading service logs for ", "Protokolle werden gelesen für ")+mod.Name+"...", cmd)
+}
+
+// startModuleView attaches the serial console of a running VM module. The
+// terminal is handed over to the hidden vm-console command (Bubble Tea
+// ExecProcess); the screen returns when the user presses Ctrl+] or the VM
+// closes the console.
+func (m *MainModel) startModuleView(mod modules.Module) tea.Cmd {
+	lang := m.cfg.System.Language
+	if _, guarded := m.env.Runner.(sysrun.GuardedRunner); guarded || m.env.Paths.IsAltRoot() {
+		m.mod.errMsg = i18n.T(lang, "The VM console is disabled in preview mode.", "Die VM-Konsole ist im Vorschaumodus deaktiviert.")
+		return nil
+	}
+	socket := vmm.ConsoleSocket(m.env.Paths, mod.ID)
+	if fi, err := os.Stat(socket); err != nil || fi.Mode()&os.ModeSocket == 0 {
+		m.mod.errMsg = i18n.T(lang, "The VM console is not ready yet. Wait until the virtual machine has started, then try View again.", "Die VM-Konsole ist noch nicht bereit. Warte, bis die virtuelle Maschine gestartet ist, und versuche View dann erneut.")
+		return nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		m.mod.errMsg = i18n.T(lang, "Cannot open the VM console: ", "Die VM-Konsole kann nicht geöffnet werden: ") + err.Error()
+		return nil
+	}
+	m.mod.errMsg = ""
+	m.mod.notice = ""
+	cmd := exec.Command(exe, "vm-console", socket)
+	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+		return vmConsoleDoneMsg{id: mod.ID, err: err}
+	})
 }
 
 func (m *MainModel) startModuleConfig(mod modules.Module) tea.Cmd {
@@ -421,15 +497,22 @@ func (m *MainModel) activateModuleRow() tea.Cmd {
 		m.mod.selectedID = ""
 		return nil
 	}
+	actions := m.moduleActionItems(mod)
 	idx := m.mod.detailIdx
-	if idx == 5 {
+	if idx < 0 || idx >= len(actions) {
+		return nil
+	}
+	act := actions[idx]
+	if act.kind == modActUninstall {
 		m.mod.overlay = modOverlayUninstall
 		m.mod.confirmIdx = 0
 		m.mod.errMsg = ""
 		return nil
 	}
-	if !m.moduleActionEnabled(mod, idx) {
-		if !mod.UnitInstalled {
+	if !act.enabled {
+		if act.kind == modActView {
+			m.mod.errMsg = i18n.T(lang, "Start the module first. View opens the VM console while the service is running.", "Starte das Modul zuerst. View öffnet die VM-Konsole, solange der Dienst läuft.")
+		} else if !mod.UnitInstalled {
 			m.mod.errMsg = i18n.T(lang, "This module has no service unit installed, so this action is unavailable.", "Für dieses Modul ist keine Diensteinheit installiert, daher ist diese Aktion nicht verfügbar.")
 		} else if len(mod.MissingDependencies) > 0 {
 			m.mod.errMsg = i18n.T(lang, "Install the missing dependencies first: ", "Installiere zuerst die fehlenden Abhängigkeiten: ") + strings.Join(mod.MissingDependencies, ", ")
@@ -437,16 +520,18 @@ func (m *MainModel) activateModuleRow() tea.Cmd {
 		return nil
 	}
 	m.mod.notice = ""
-	switch idx {
-	case 0:
+	switch act.kind {
+	case modActStart:
 		return m.startModuleAction(mod, "start")
-	case 1:
+	case modActStop:
 		return m.startModuleAction(mod, "stop")
-	case 2:
+	case modActRestart:
 		return m.startModuleAction(mod, "restart")
-	case 3:
+	case modActView:
+		return m.startModuleView(mod)
+	case modActLogs:
 		return m.startModuleLogs(mod)
-	case 4:
+	case modActConfig:
 		return m.startModuleConfig(mod)
 	}
 	return nil
@@ -551,7 +636,11 @@ func (m *MainModel) updateModulesKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 			m.mod.notice = ""
 		}
 	case "down", "j":
-		if m.mod.detailIdx < 5 {
+		maxIdx := 5
+		if mod, ok := m.findModule(m.mod.selectedID); ok {
+			maxIdx = len(m.moduleActionItems(mod)) - 1
+		}
+		if m.mod.detailIdx < maxIdx {
 			m.mod.detailIdx++
 			m.mod.errMsg = ""
 			m.mod.notice = ""
@@ -714,7 +803,60 @@ func (m *MainModel) moduleSummaryLines(mod modules.Module, w int, lang string) [
 	if msg, ok := m.mod.statusErrs[mod.ID]; ok && msg != "" {
 		lines = append(lines, s.errorLines(i18n.T(lang, "Status error: ", "Statusfehler: ")+msg, w)...)
 	}
+	if mod.IsVM() {
+		lines = append(lines, m.vmSummaryLines(mod, w, lang)...)
+	}
 	return lines
+}
+
+// vmSummaryLines shows the ISO image, VM size, network mode and web address of
+// an image module.
+func (m *MainModel) vmSummaryLines(mod modules.Module, w int, lang string) []string {
+	s := m.styles
+	var lines []string
+	lines = append(lines, kvLines(i18n.T(lang, "ISO image", "ISO-Abbild"), filepath.Base(mod.VM.ISO), 14, w, s)...)
+	if mod.VM.Boot == "disk" {
+		lines = append(lines, kvLines(i18n.T(lang, "Boot", "Start"), i18n.T(lang, "from the installed disk image", "vom installierten Festplatten-Abbild"), 14, w, s)...)
+	}
+	lines = append(lines, kvLines(i18n.T(lang, "Console", "Konsole"), i18n.T(lang, "View opens the serial console; Ctrl+] returns", "View öffnet die serielle Konsole; Strg+] führt zurück"), 14, w, s)...)
+	if cfg, err := vmm.LoadModuleConfig(mod.ConfigPath); err == nil {
+		value := fmt.Sprintf(i18n.T(lang, "%d MB RAM, %d CPU(s), %d GB disk", "%d MB RAM, %d CPU(s), %d GB Festplatte"), cfg.MemoryMB, cfg.CPUs, cfg.DiskGB)
+		lines = append(lines, kvLines(i18n.T(lang, "Machine", "Maschine"), value, 14, w, s)...)
+	}
+	stateDir := filepath.Dir(mod.ConfigPath)
+	rt, err := vmm.ReadRuntime(stateDir)
+	if err == nil && rt != nil {
+		switch rt.Mode {
+		case "lan":
+			value := fmt.Sprintf(i18n.T(lang, "LAN, bridged via %s - the VM gets its own IP from the router", "LAN, über %s gebrückt - die VM bekommt eine eigene IP vom Router"), rt.Uplink)
+			lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), value, 14, w, s)...)
+			if mod.VM.WebPort > 0 {
+				lines = append(lines, kvLines(i18n.T(lang, "Web UI", "Web-Oberfläche"), fmt.Sprintf("http://<VM-IP>:%d", mod.VM.WebPort), 14, w, s)...)
+			}
+		case "nat":
+			ports := joinPorts(rt.HostForwards)
+			value := fmt.Sprintf(i18n.T(lang, "NAT via %s (Wi-Fi host) - reachable on the server IP, ports %s", "NAT über %s (WLAN-Host) - erreichbar über die Server-IP, Ports %s"), rt.Uplink, ports)
+			lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), value, 14, w, s)...)
+			if mod.VM.WebPort > 0 && rt.HostIP != "" {
+				lines = append(lines, kvLines(i18n.T(lang, "Web UI", "Web-Oberfläche"), fmt.Sprintf("http://%s:%d", rt.HostIP, mod.VM.WebPort), 14, w, s)...)
+			}
+		}
+	} else {
+		value := i18n.T(lang, "LAN when Ethernet is connected, otherwise NAT over Wi-Fi", "LAN, wenn Ethernet verbunden ist, sonst NAT über WLAN")
+		lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), value, 14, w, s)...)
+	}
+	return lines
+}
+
+func joinPorts(ports []int) string {
+	if len(ports) == 0 {
+		return "-"
+	}
+	parts := make([]string, 0, len(ports))
+	for _, p := range ports {
+		parts = append(parts, fmt.Sprintf("%d", p))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (m *MainModel) renderModuleList(w, h int, preview bool, lang string) string {
@@ -869,11 +1011,11 @@ func (m *MainModel) renderModules(w, h int, preview bool, moduleID string, detai
 		return m.renderModuleList(w, h, false, lang)
 	}
 	summary := m.moduleSummaryLines(mod, w, lang)
-	labels := m.moduleActionLabels(mod, lang)
+	actions := m.moduleActionItems(mod)
 	var actionLines []string
 	actionLines = append(actionLines, "")
-	for i, label := range labels {
-		actionLines = append(actionLines, s.option(label, i == m.mod.detailIdx, m.moduleActionEnabled(mod, i), w))
+	for i, act := range actions {
+		actionLines = append(actionLines, s.option(act.label, i == m.mod.detailIdx, act.enabled, w))
 	}
 	var msgLines []string
 	if m.mod.notice != "" {

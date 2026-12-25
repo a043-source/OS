@@ -8,7 +8,9 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -24,12 +26,23 @@ import (
 	"oldpc2cloud/internal/tui"
 	"oldpc2cloud/internal/updater"
 	pcversion "oldpc2cloud/internal/version"
+	"oldpc2cloud/internal/vmm"
 )
 
 // version can be overridden with -ldflags "-X main.version=x.y.z".
 var version = pcversion.Version
 
 func main() {
+	// Hidden helper commands used by image modules and the module screen.
+	// They are handled before the flag parser so they never touch the TUI.
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "vm-run":
+			os.Exit(runVMRun(os.Args[2:]))
+		case "vm-console":
+			os.Exit(runVMConsole(os.Args[2:]))
+		}
+	}
 	root := flag.String("root", "/", "alternate root directory for UI previews (host commands are disabled)")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Usage = func() {
@@ -151,4 +164,63 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("OldPC2Cloud interface exited")
+}
+
+// runVMRun is started by the systemd unit of an ISO module
+// (ExecStart=/usr/bin/oldpc2cloud vm-run <id>). It boots the ISO in QEMU and
+// waits until the virtual machine stops.
+func runVMRun(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: oldpc2cloud vm-run <module-id>")
+		return 2
+	}
+	id := args[0]
+	p := paths.New("/")
+	runner := sysrun.ExecRunner{}
+	manager := modules.NewManager(runner, p, version, 30)
+	mods, _ := manager.Scan()
+	var mod *modules.Module
+	for i := range mods {
+		if mods[i].ID == id {
+			mod = &mods[i]
+			break
+		}
+	}
+	if mod == nil {
+		fmt.Fprintf(os.Stderr, "vm-run: module %q is not installed\n", id)
+		return 1
+	}
+	if mod.VM == nil {
+		fmt.Fprintf(os.Stderr, "vm-run: module %q is not an ISO image module\n", id)
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	if err := vmm.RunVM(ctx, vmm.Deps{Paths: p, Runner: runner}, *mod); err != nil {
+		fmt.Fprintln(os.Stderr, "vm-run:", err)
+		return 1
+	}
+	return 0
+}
+
+// runVMConsole is started by the module screen's View action. It connects the
+// terminal to the serial console socket of a running VM. Ctrl+] returns to the
+// interface.
+func runVMConsole(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: oldpc2cloud vm-console <socket-path>")
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	if fi, err := os.Stat(args[0]); err != nil || fi.Mode()&os.ModeSocket == 0 {
+		fmt.Fprintln(os.Stderr, "vm-console: the VM console is not ready yet; start the module and wait until the virtual machine has booted")
+		return 1
+	}
+	fmt.Fprintln(os.Stdout, "OldPC2Cloud VM console - press Ctrl+] to return to the interface.")
+	if err := vmm.AttachConsole(ctx, args[0], os.Stdin, os.Stdout, vmm.ConsoleExitByte); err != nil {
+		fmt.Fprintln(os.Stderr, "vm-console:", err)
+		return 1
+	}
+	return 0
 }

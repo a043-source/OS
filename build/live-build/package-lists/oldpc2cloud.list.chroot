@@ -40,6 +40,18 @@ dosfstools
 ntfs-3g
 exfatprogs
 
+# ISO image modules: normal ISO files (for example Home Assistant OS) can be
+# installed from local files or a USB stick and run in a virtual machine.
+# qemu-system-x86 provides the VM, qemu-utils creates the persistent qcow2
+# disk and ovmf provides the UEFI firmware. KVM is used when the CPU supports
+# it; otherwise QEMU falls back to software emulation.
+qemu-system-x86
+qemu-utils
+ovmf
+# xz-utils unpacks the Home Assistant OS image bundled in the Home Assistant
+# Installer ISO (haos_*.img.xz) directly onto the virtual disk.
+xz-utils
+
 # System updates (Updates app): partition the internal disk (sfdisk from
 # fdisk), create ext4/FAT32 filesystems, install GRUB for BIOS (i386-pc) and
 # UEFI (x86_64-efi) and register the UEFI boot entry. partx, blockdev, lsblk,
