@@ -639,3 +639,29 @@ func TestCtrlCOnlyExitsAlternateRoot(t *testing.T) {
 		t.Fatalf("Ctrl+C changed production phase to %v", prod.phase)
 	}
 }
+
+func TestExternalSettingsChangedRefreshesRunningConsole(t *testing.T) {
+	env, _ := newTestEnv(t, nil)
+	initial := config.Default()
+	app := &App{
+		env: env, phase: phaseMain, cfg: initial.Clone(),
+		main: newMainModel(env, initial), styles: newStyles(initial.Interface.Theme, initial.Interface.Accent),
+	}
+	updated := initial.Clone()
+	updated.System.Timezone = "Europe/Berlin"
+	updated.Interface.Theme = "light"
+	updated.Interface.Accent = "amber"
+	updated.Advanced.CommandTimeoutSeconds = 45
+
+	model, cmd := app.Update(ExternalSettingsChangedMsg{Config: updated})
+	if cmd != nil {
+		t.Fatal("external settings update unexpectedly returned a command")
+	}
+	got := model.(*App)
+	if got.cfg.System.Timezone != "Europe/Berlin" || got.main.cfg.Interface.Theme != "light" || got.main.cfg.Interface.Accent != "amber" {
+		t.Fatalf("console config was not refreshed: app=%+v main=%+v", got.cfg.System, got.main.cfg.Interface)
+	}
+	if got.env.System.Timeout.Seconds() != 45 || got.main.env.Network.Timeout.Seconds() != 45 {
+		t.Fatal("runtime command timeouts were not refreshed")
+	}
+}

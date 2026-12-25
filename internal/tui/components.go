@@ -53,6 +53,16 @@ func logoArt(width int) []string {
 	return rows
 }
 
+// bodyHeight returns the height of the body area between the header and the
+// footer. The setup screen and the normal screen share this layout.
+func bodyHeight(h int) int {
+	bodyH := h - 4
+	if bodyH < 3 {
+		bodyH = 3
+	}
+	return bodyH
+}
+
 // panel draws a bordered surface panel with a title embedded in the top border.
 // body may contain fewer lines than height; it is padded and clipped.
 func (s Styles) panel(title, body string, width, height int) string {

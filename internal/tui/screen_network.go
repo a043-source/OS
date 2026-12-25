@@ -693,9 +693,7 @@ func (m *MainModel) netMessageLines(w int, lang string) []string {
 	s := m.styles
 	var out []string
 	if m.net.errMsg != "" {
-		for _, l := range wrapText(m.net.errMsg, w-6) {
-			out = append(out, "  "+s.danger().Render("! "+l))
-		}
+		out = append(out, s.errorLines(m.net.errMsg, w)...)
 	}
 	if m.net.notice != "" {
 		for _, l := range wrapText(m.net.notice, w-6) {
@@ -730,9 +728,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		}
 		lines = append(lines, "")
 		if m.ifacesErr != nil {
-			for _, l := range wrapText(m.networkStatusSummary(lang), w-6) {
-				lines = append(lines, "  "+s.warning().Render(l))
-			}
+			lines = append(lines, s.errorLines(m.networkStatusSummary(lang), w)...)
 		} else if len(m.ifaces) == 0 {
 			lines = append(lines, "  "+s.muted().Render(m.networkStatusSummary(lang)))
 		} else {

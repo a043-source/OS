@@ -291,7 +291,7 @@ func (m *MainModel) clickStore(y, w, h int) tea.Cmd {
 	}
 	lines += len(kvLines("Source", "github.com/"+m.cfg.Store.GitHubAccount+"  -  topic: "+m.cfg.Store.GitHubTopic, 10, w, m.styles))
 	if m.st.errMsg != "" {
-		lines += len(wrapText(m.st.errMsg, w-6))
+		lines += len(m.styles.errorLines(m.st.errMsg, w))
 	}
 	if m.st.notice != "" {
 		lines += len(wrapText(m.st.notice, w-6))

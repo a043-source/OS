@@ -82,6 +82,13 @@ func (a *App) loadAndPrepare() bool {
 			a.env.logger().Warn("shared user list could not be updated", "error", err.Error())
 		}
 	}
+	if state.Completed && !a.env.Paths.IsAltRoot() && a.env.Network != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		for _, applyErr := range a.env.Network.ApplyChanges(ctx, nil, &cfg.Network) {
+			a.env.logger().Warn("saved network preferences could not be applied at startup", "error", applyErr.Error())
+		}
+		cancel()
+	}
 	a.env.applyRuntimeConfig(cfg)
 	a.cfg = cfg
 	a.styles = newStyles(cfg.Interface.Theme, cfg.Interface.Accent)
@@ -175,6 +182,18 @@ func (a *App) enterMain(cfg *config.Config, state *onboarding.State) {
 // Update implements tea.Model.
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case ExternalSettingsChangedMsg:
+		if msg.Config == nil {
+			return a, nil
+		}
+		a.cfg = msg.Config.Clone()
+		a.styles = newStyles(msg.Config.Interface.Theme, msg.Config.Interface.Accent)
+		a.env.applyRuntimeConfig(msg.Config)
+		if a.main != nil {
+			a.main.applyExternalConfig(msg.Config)
+		}
+		return a, nil
+
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
 		w, h := safeSize(msg.Width, msg.Height)
@@ -484,13 +503,11 @@ func (a *App) viewError(w, h int) string {
 		body = append(body, s.text().Render(l))
 	}
 	body = append(body, "")
-	errLines := wrapText(errString(a.err), textW)
+	errLines := s.errorLines(errString(a.err), textW)
 	if len(errLines) > 6 {
-		errLines = append(errLines[:5], "...")
+		errLines = append(errLines[:5], s.errorLine("..."))
 	}
-	for _, l := range errLines {
-		body = append(body, s.danger().Render(l))
-	}
+	body = append(body, errLines...)
 	body = append(body, "")
 	optW := boxW - 6
 	if optW < 10 {
@@ -512,9 +529,7 @@ func (a *App) viewError(w, h int) string {
 		body = append(body, s.muted().Render(l))
 	}
 	if a.errNote != "" {
-		for _, l := range wrapText("Recovery failed: "+a.errNote, textW) {
-			body = append(body, s.warning().Render(l))
-		}
+		body = append(body, s.errorLines("Recovery failed: "+a.errNote, textW)...)
 	}
 	body = append(body, "", s.muted().Render("↑↓ Select   Enter Confirm"))
 	panel := s.centeredPanel(title, strings.Join(body, "\n"), w, h, boxW)

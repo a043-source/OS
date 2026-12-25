@@ -601,14 +601,10 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 
 	// Errors and notices.
 	if u.checkErr != "" {
-		for _, l := range wrapText(i18n.T(lang, "GitHub check failed: ", "GitHub-Prüfung fehlgeschlagen: ")+u.checkErr, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(i18n.T(lang, "GitHub check failed: ", "GitHub-Prüfung fehlgeschlagen: ")+u.checkErr, w)...)
 	}
 	if u.errMsg != "" {
-		for _, l := range wrapText(u.errMsg, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(u.errMsg, w)...)
 	}
 	if u.notice != "" {
 		for _, l := range wrapText(u.notice, w-6) {
@@ -727,7 +723,7 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 			lines = append(lines, "  "+s.success().Render(i18n.T(lang, "OldPC2Cloud is up to date.", "OldPC2Cloud ist aktuell.")))
 			lines = append(lines, "  "+s.muted().Render(i18n.T(lang, "Press R to check GitHub again.", "Drücke R, um GitHub erneut zu prüfen.")))
 		case u.targetsErr != "" && !u.runtime.Installed:
-			lines = append(lines, "  "+s.warning().Render(i18n.T(lang, "The internal disks could not be read: ", "Die internen Festplatten konnten nicht gelesen werden: ")+u.targetsErr))
+			lines = append(lines, s.errorLines(i18n.T(lang, "The internal disks could not be read: ", "Die internen Festplatten konnten nicht gelesen werden: ")+u.targetsErr, w)...)
 		}
 	}
 	return strings.Join(sliceForView(lines, h, 0), "\n")

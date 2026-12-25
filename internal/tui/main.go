@@ -70,6 +70,11 @@ type powerResultMsg struct {
 	err  error
 }
 
+// ExternalSettingsChangedMsg refreshes the console after an API settings update.
+type ExternalSettingsChangedMsg struct {
+	Config *config.Config
+}
+
 // MainModel is the main OldPC2Cloud interface after onboarding.
 type MainModel struct {
 	env    Env
@@ -217,7 +222,9 @@ func (m *MainModel) prepareNetworkCmd() tea.Cmd {
 			return ifacesMsg{err: errors.New("network service is not available")}
 		}
 		ctx := context.Background()
-		svc.PrepareWifi(ctx)
+		if m.cfg.Network.WifiEnabled {
+			svc.PrepareWifi(ctx)
+		}
 		ifaces, err := svc.Interfaces(ctx)
 		return ifacesMsg{ifaces: ifaces, err: err}
 	}
@@ -241,6 +248,10 @@ func (m *MainModel) collectSnapshotCmd() tea.Cmd {
 
 func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case ExternalSettingsChangedMsg:
+		m.applyExternalConfig(msg.Config)
+		return nil
+
 	case tea.WindowSizeMsg:
 		w, h := safeSize(msg.Width, msg.Height)
 		m.width, m.height = w, h
@@ -318,6 +329,7 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 		if m.confirm == nil || m.confirm.kind != msg.kind {
 			return nil
 		}
+
 		m.confirm.busy = false
 		if msg.err != nil {
 			m.confirm.err = msg.err.Error()
@@ -361,6 +373,19 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	return nil
+}
+
+func (m *MainModel) applyExternalConfig(cfg *config.Config) {
+	if cfg == nil {
+		return
+	}
+	m.cfg = cfg.Clone()
+	m.styles = newStyles(cfg.Interface.Theme, cfg.Interface.Accent)
+	m.loc = loadLocation(cfg.System.Timezone)
+	m.env.applyRuntimeConfig(cfg)
+	if !m.set.dirty && m.set.draft != nil {
+		m.set.draft = cfg.Clone()
+	}
 }
 
 // ---------- menu ----------
@@ -700,9 +725,7 @@ func (m *MainModel) confirmOverlay(w, bodyH int, lang string) string {
 	}
 	if c.err != "" {
 		lines = append(lines, "")
-		for _, l := range wrapText(i18n.T(lang, "The request failed: ", "Die Anfrage ist fehlgeschlagen: ")+c.err, textW) {
-			lines = append(lines, s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(i18n.T(lang, "The request failed: ", "Die Anfrage ist fehlgeschlagen: ")+c.err, textW)...)
 	}
 	lines = append(lines, "")
 	optW := boxW - 6
@@ -747,10 +770,7 @@ func (m *MainModel) View(w, h int) string {
 	}
 	s := m.styles
 	lang := m.cfg.System.Language
-	bodyH := h - 4
-	if bodyH < 3 {
-		bodyH = 3
-	}
+	bodyH := bodyHeight(h)
 
 	header := m.viewHeader(w, lang)
 	footer := s.screenLine(" "+m.footerHints(lang), w)

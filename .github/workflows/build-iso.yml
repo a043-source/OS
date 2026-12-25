@@ -1,12 +1,6 @@
 # Builds dist/oldpc2cloud.iso on a GitHub-hosted Linux runner.
 #
-# No WSL, VirtualBox or Docker on your PC is needed: every push to a branch
-# (new commit) or a tag like v0.1.0 starts the build, and the finished ISO is
-# uploaded as an artifact and attached to a new GitHub Release. The release
-# name is the commit message. You can also start the workflow by hand from
-# the Actions tab.
-#
-# The build runs in a privileged Debian 13 container, the same way as the
+# The build runs in a privileged Debian 13 contai ner, the same way as the
 # Dockerfile in the repository root. The ISO is a live image: it boots straight
 # into OldPC2Cloud. On a USB stick written by Rufus with a persistent partition,
 # setup and settings survive a reboot. The Updates app inside OldPC2Cloud
@@ -29,7 +23,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write # create the release and attach the ISO
+  contents: write # create the release with ISO
 
 concurrency:
   group: build-iso-${{ github.ref }}
@@ -42,7 +36,6 @@ jobs:
     timeout-minutes: 240
     container:
       image: debian:trixie
-      # live-build needs mount, chroot and loop devices inside the container.
       options: --privileged
     steps:
       - name: Checkout repository
@@ -121,8 +114,7 @@ jobs:
       - name: Publish GitHub Release with ISO
         uses: softprops/action-gh-release@v2
         with:
-          # Release name = commit message. Every run gets its own release tag,
-          # so old builds stay available.
+          # Release name is commit message.
           name: ${{ steps.meta.outputs.title }}
           tag_name: build-${{ github.run_number }}
           body: |

@@ -101,6 +101,12 @@ func pctColorHex(pct, warn, crit float64, s Styles) string {
 // kvLines renders a label/value pair, wrapping long values onto continuation lines that line up
 // under the value column.
 func kvLines(label, value string, labelW, width int, s Styles) []string {
+	return kvLinesStyled(label, value, labelW, width, s, s.text())
+}
+
+// kvLinesStyled is kvLines with a custom style for the value, so error values
+// can be shown in red while the label stays muted.
+func kvLinesStyled(label, value string, labelW, width int, s Styles, valueStyle lipgloss.Style) []string {
 	if labelW < 1 {
 		labelW = 1
 	}
@@ -115,9 +121,9 @@ func kvLines(label, value string, labelW, width int, s Styles) []string {
 	var out []string
 	for i, l := range wrapped {
 		if i == 0 {
-			out = append(out, "  "+s.muted().Render(fit(label, labelW))+" "+s.text().Render(l))
+			out = append(out, "  "+s.muted().Render(fit(label, labelW))+" "+valueStyle.Render(l))
 		} else {
-			out = append(out, "  "+strings.Repeat(" ", labelW)+" "+s.text().Render(l))
+			out = append(out, "  "+strings.Repeat(" ", labelW)+" "+valueStyle.Render(l))
 		}
 	}
 	return out
@@ -160,10 +166,7 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 	if m.snap == nil {
 		lines := []string{""}
 		if m.snapErr != nil {
-			lines = append(lines, s.danger().Render("  "+i18n.T(lang, "System statistics are unavailable:", "Systemstatistiken sind nicht verfügbar:")))
-			for _, l := range wrapText(m.snapErr.Error(), w-6) {
-				lines = append(lines, s.danger().Render("  "+l))
-			}
+			lines = append(lines, s.errorLines(i18n.T(lang, "System statistics are unavailable: ", "Systemstatistiken sind nicht verfügbar: ")+m.snapErr.Error(), w)...)
 			lines = append(lines, "", s.muted().Render("  "+i18n.T(lang, "OldPC2Cloud keeps retrying automatically.", "OldPC2Cloud versucht es automatisch erneut.")))
 		} else {
 			spinner := spinnerFrame(-1)
@@ -223,7 +226,13 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 		divW = 8
 	}
 	lines = append(lines, "", "  "+s.borderChar(strings.Repeat("─", divW)))
-	lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), m.networkStatusSummary(lang), 13, w, s)...)
+	netStyle := s.text()
+	netValue := m.networkStatusSummary(lang)
+	if m.ifacesErr != nil {
+		netStyle = s.danger()
+		netValue = "! " + netValue
+	}
+	lines = append(lines, kvLinesStyled(i18n.T(lang, "Network", "Netzwerk"), netValue, 13, w, s, netStyle)...)
 	if wifis := wifiIfacesFrom(m.ifaces); len(wifis) > 0 {
 		// Show the real Wi-Fi adapters (for example the TP-Link USB stick)
 		// right on the dashboard, not only inside the Network screen.
@@ -260,7 +269,7 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 func (m *MainModel) renderSystemInfo(w, h int, preview bool, lang string) string {
 	s := m.styles
 	if m.snap == nil && m.snapErr != nil {
-		return strings.Join([]string{"", s.danger().Render("  " + i18n.T(lang, "System information is unavailable: ", "Systeminformationen sind nicht verfügbar: ") + shortError(m.snapErr, w-8)), "", s.muted().Render("  " + i18n.T(lang, "OldPC2Cloud keeps retrying automatically.", "OldPC2Cloud versucht es automatisch erneut."))}, "\n")
+		return strings.Join([]string{"", s.errorLine(i18n.T(lang, "System information is unavailable: ", "Systeminformationen sind nicht verfügbar: ") + shortError(m.snapErr, w-8)), "", s.muted().Render("  " + i18n.T(lang, "OldPC2Cloud keeps retrying automatically.", "OldPC2Cloud versucht es automatisch erneut."))}, "\n")
 	}
 	snap := m.snap
 	value := func(v string) string {
@@ -271,14 +280,17 @@ func (m *MainModel) renderSystemInfo(w, h int, preview bool, lang string) string
 	}
 	labelW := 18
 	lines := []string{""}
-	add := func(label, val string) {
+	addStyled := func(label, val string, valueStyle lipgloss.Style) {
 		if labelW > w-14 {
 			labelW = w - 14
 		}
 		if labelW < 8 {
 			labelW = 8
 		}
-		lines = append(lines, kvLines(label, val, labelW, w, s)...)
+		lines = append(lines, kvLinesStyled(label, val, labelW, w, s, valueStyle)...)
+	}
+	add := func(label, val string) {
+		addStyled(label, val, s.text())
 	}
 	hostname := ""
 	osName := ""
@@ -325,7 +337,12 @@ func (m *MainModel) renderSystemInfo(w, h int, preview bool, lang string) string
 	add(i18n.T(lang, "Theme", "Design"), m.cfg.Interface.Theme+"  ("+i18n.T(lang, "accent", "Akzent")+": "+m.cfg.Interface.Accent+")")
 	add(i18n.T(lang, "Keyboard layout", "Tastaturlayout"), m.cfg.System.KeyboardLayout)
 	lines = append(lines, "")
-	add(i18n.T(lang, "Network", "Netzwerk"), m.networkStatusSummary(lang))
+	netValue := m.networkStatusSummary(lang)
+	if m.ifacesErr != nil {
+		addStyled(i18n.T(lang, "Network", "Netzwerk"), "! "+netValue, s.danger())
+	} else {
+		add(i18n.T(lang, "Network", "Netzwerk"), netValue)
+	}
 	add(i18n.T(lang, "Installed modules", "Installierte Module"), fmt.Sprintf("%d", len(m.modules)))
 	add(i18n.T(lang, "OldPC2Cloud", "OldPC2Cloud"), "v"+m.env.Version)
 	add(i18n.T(lang, "Settings file", "Einstellungsdatei"), "/etc/oldpc2cloud/settings.json")
@@ -395,7 +412,7 @@ func (m *MainModel) renderStorage(w, h int, preview bool, lang string) string {
 	s := m.styles
 	if m.snap == nil {
 		if m.snapErr != nil {
-			return strings.Join([]string{"", s.danger().Render("  " + i18n.T(lang, "Storage information is unavailable: ", "Speicherinformationen sind nicht verfügbar: ") + shortError(m.snapErr, w-8))}, "\n")
+			return strings.Join([]string{"", s.errorLine(i18n.T(lang, "Storage information is unavailable: ", "Speicherinformationen sind nicht verfügbar: ") + shortError(m.snapErr, w-8))}, "\n")
 		}
 		return strings.Join([]string{"", s.muted().Render("  " + i18n.T(lang, "Collecting storage statistics...", "Speicherstatistiken werden gesammelt..."))}, "\n")
 	}

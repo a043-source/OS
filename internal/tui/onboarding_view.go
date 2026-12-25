@@ -62,46 +62,16 @@ func (m *OnboardingModel) View(w, h int) string {
 	header := s.topBar(left, right, w)
 	footer := s.screenLine(" "+m.footerHints(lang), w)
 
-	bodyH := h - 4
-	if bodyH < 3 {
-		bodyH = 3
-	}
+	bodyH := bodyHeight(h)
 	var body string
 	if m.overlay == overlayTimezone {
 		body = m.viewTimezoneOverlay(w, bodyH, lang)
 	} else {
-		// Use the width of the screen. The card is wide and compact and sits
-		// centered on the screen, so it does not look like a narrow portrait
-		// column on a widescreen console.
-		cardW := w - 4
-		if cardW > 110 {
-			cardW = 110
-		}
-		if cardW < 10 {
-			cardW = w
-		}
-		cardH := bodyH
-		if cardH > 27 {
-			cardH = 27
-		}
-		innerW := cardW - 2
-		innerH := cardH - 2
-		content := m.bodyForStep(innerW, innerH, lang)
-		card := s.panel(m.stepTitle(lang), content, cardW, cardH)
-		cardLines := strings.Split(centerBlock(card, w, s), "\n")
-		top := (bodyH - cardH) / 2
-		if top < 0 {
-			top = 0
-		}
-		full := make([]string, 0, bodyH)
-		for i := 0; i < top; i++ {
-			full = append(full, s.screenLine("", w))
-		}
-		full = append(full, cardLines...)
-		for len(full) < bodyH {
-			full = append(full, s.screenLine("", w))
-		}
-		body = strings.Join(full[:bodyH], "\n")
+		// Fill the same body area as the normal interface: header, a full-size
+		// panel and the footer. Setup and normal screens therefore always use
+		// the same scale on every terminal size.
+		content := m.bodyForStep(w-2, bodyH-2, lang)
+		body = s.panel(m.stepTitle(lang), content, w, bodyH)
 	}
 
 	lines := []string{header, s.bgSpace(w)}
@@ -147,18 +117,6 @@ func (m *OnboardingModel) progressLine(lang string) string {
 	}
 	b.WriteString(s.muted().Render(fmt.Sprintf("   %s %d / %d", i18n.T(lang, "Step", "Schritt"), m.step+1, onboarding.StepCount)))
 	return b.String()
-}
-
-func (m *OnboardingModel) errorLines(text string, width int) []string {
-	if strings.TrimSpace(text) == "" {
-		return nil
-	}
-	wrapped := wrapText(text, width-4)
-	out := make([]string, 0, len(wrapped))
-	for _, l := range wrapped {
-		out = append(out, m.styles.danger().Render("  ! "+l))
-	}
-	return out
 }
 
 func (m *OnboardingModel) mutedLines(text string, width int) []string {
@@ -255,7 +213,7 @@ func (m *OnboardingModel) languageBody(innerW, innerH int, lang string) string {
 		s.muted().Render("  "+i18n.T(lang, "You can change this later in Settings.", "Du kannst das später in den Einstellungen ändern.")),
 	)
 	if m.stepErr != "" {
-		lines = append(lines, m.errorLines(m.stepErr, innerW)...)
+		lines = append(lines, m.styles.errorLines(m.stepErr, innerW)...)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -343,7 +301,7 @@ func (m *OnboardingModel) keyboardBody(innerW, innerH int, lang string) string {
 	}
 	reserve := 0
 	if m.stepErr != "" {
-		reserve = len(m.errorLines(m.stepErr, innerW)) + 1
+		reserve = len(m.styles.errorLines(m.stepErr, innerW)) + 1
 	}
 	visible := innerH - len(lines) - reserve
 	if visible < 1 {
@@ -356,7 +314,7 @@ func (m *OnboardingModel) keyboardBody(innerW, innerH int, lang string) string {
 	}
 	if m.stepErr != "" {
 		lines = append(lines, "")
-		lines = append(lines, m.errorLines(m.stepErr, innerW)...)
+		lines = append(lines, m.styles.errorLines(m.stepErr, innerW)...)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -426,7 +384,7 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 				"",
 			)
 			if m.netErr != "" {
-				lines = append(lines, m.errorLines(m.netErr, innerW)...)
+				lines = append(lines, m.styles.errorLines(m.netErr, innerW)...)
 				lines = append(lines, "")
 			}
 			lines = append(lines, m.mutedLines(i18n.T(lang, "OldPC2Cloud checks real connectivity after applying a connection. Wi-Fi and other network options are available later in the Network app.", "OldPC2Cloud prüft nach dem Anwenden einer Verbindung die echte Konnektivität. WLAN und weitere Netzwerkoptionen findest du später in der Netzwerk-App."), innerW)...)
@@ -440,7 +398,7 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 		}
 		if m.netErr != "" {
 			lines = append(lines, "")
-			lines = append(lines, m.errorLines(m.netErr, innerW)...)
+			lines = append(lines, m.styles.errorLines(m.netErr, innerW)...)
 		}
 
 	case netEthMode:
@@ -454,7 +412,7 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 			"",
 		)
 		if m.netErr != "" {
-			lines = append(lines, m.errorLines(m.netErr, innerW)...)
+			lines = append(lines, m.styles.errorLines(m.netErr, innerW)...)
 			lines = append(lines, "")
 		}
 		lines = append(lines, m.mutedLines(i18n.T(lang, "DHCP is the right choice for most home networks. Pick manual IPv4 when your router expects a fixed address.", "DHCP ist für die meisten Heimnetzwerke richtig. Wähle manuelle IPv4, wenn dein Router eine feste Adresse erwartet."), innerW)...)
@@ -472,7 +430,7 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 		lines = append(lines, m.mutedLines(i18n.T(lang, "Example address: 192.168.1.50/24. Separate multiple DNS servers with commas.", "Beispieladresse: 192.168.1.50/24. Trenne mehrere DNS-Server mit Kommas."), innerW)...)
 		if m.netErr != "" {
 			lines = append(lines, "")
-			lines = append(lines, m.errorLines(m.netErr, innerW)...)
+			lines = append(lines, m.styles.errorLines(m.netErr, innerW)...)
 		}
 
 	}
@@ -574,7 +532,7 @@ func (m *OnboardingModel) serverBody(innerW, innerH int, lang string) string {
 	}
 	if m.stepErr != "" {
 		lines = append(lines, "")
-		lines = append(lines, m.errorLines(m.stepErr, innerW)...)
+		lines = append(lines, m.styles.errorLines(m.stepErr, innerW)...)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -596,11 +554,11 @@ func (m *OnboardingModel) adminBody(innerW, innerH int, lang string) string {
 	}
 	if m.adminErr != "" {
 		lines = append(lines, "")
-		lines = append(lines, m.errorLines(m.adminErr, innerW)...)
+		lines = append(lines, m.styles.errorLines(m.adminErr, innerW)...)
 	}
 	if m.stepErr != "" {
 		lines = append(lines, "")
-		lines = append(lines, m.errorLines(m.stepErr, innerW)...)
+		lines = append(lines, m.styles.errorLines(m.stepErr, innerW)...)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -640,7 +598,7 @@ func (m *OnboardingModel) completeLines(innerW int, lang string) []string {
 		return lines
 	}
 	if m.completeErr != "" {
-		lines = append(lines, m.errorLines(i18n.T(lang, "Setup could not be completed yet: ", "Die Einrichtung konnte noch nicht abgeschlossen werden: ")+m.completeErr, innerW)...)
+		lines = append(lines, m.styles.errorLines(i18n.T(lang, "Setup could not be completed yet: ", "Die Einrichtung konnte noch nicht abgeschlossen werden: ")+m.completeErr, innerW)...)
 		lines = append(lines, "")
 		for _, l := range wrapText(i18n.T(lang, "Press Enter to retry, or Esc to go back and adjust your entries.", "Drücke Eingabe für einen neuen Versuch oder Esc, um zurückzugehen und deine Eingaben anzupassen."), innerW-6) {
 			lines = append(lines, s.muted().Render("  "+l))
@@ -675,10 +633,7 @@ func (m *OnboardingModel) completeBody(innerW, innerH int, lang string) string {
 
 func (m *OnboardingModel) overlayListHeight() int {
 	_, h := safeSize(m.width, m.height)
-	bodyH := h - 4
-	if bodyH < 3 {
-		bodyH = 3
-	}
+	bodyH := bodyHeight(h)
 	vis := bodyH - 4
 	if vis < 3 {
 		vis = 3
@@ -783,18 +738,4 @@ func centerANSI(styled string, width int) string {
 		return styled
 	}
 	return strings.Repeat(" ", (width-w)/2) + styled
-}
-
-func centerBlock(block string, width int, s Styles) string {
-	lines := strings.Split(block, "\n")
-	out := make([]string, 0, len(lines))
-	for _, line := range lines {
-		w := ansi.StringWidth(line)
-		left := 0
-		if w < width {
-			left = (width - w) / 2
-		}
-		out = append(out, s.screenLine(strings.Repeat(" ", left)+line, width))
-	}
-	return strings.Join(out, "\n")
 }

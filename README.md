@@ -94,6 +94,45 @@ So melden Module Benutzer an:
   - Module laufen als root (systemd-Einheit) und können die Datei deshalb lesen.
   - Das Format ändert sich nur mit einer neuen `version`.
 
+## Admin-App-API
+
+OldPC2Cloud stellt für die Expo-App **OldPC2Cloud Admin** eine lokale API auf
+TCP-Port `8790` bereit. UDP auf demselben Port beantwortet den
+Broadcast-Request `OLDPC2CLOUD_DISCOVER_V1`; die Antwort enthält Servername,
+Hostname, Port, Softwareversion und API-Version. Dadurch kann die App den
+Server ohne vorher bekannte IP-Adresse finden.
+
+Die HTTP-Antworten sind JSON und enthalten bei Fehlern `error` und einen
+deutschen `message`-Text. `GET /api/v1/info` ist öffentlich und liefert die
+API-Version zur Kompatibilitätsprüfung. Die geschützten Endpunkte sind:
+
+  - `POST /api/v1/login` mit `{"username":"…","password":"…"}`. Nur ein
+    Administrator aus `/var/lib/oldpc2cloud/users.json` wird akzeptiert. Die
+    Antwort enthält ein zufälliges Bearer-Token; Passwörter und Passwort-Hashes
+    werden nie über die API ausgegeben. Fehlversuche werden begrenzt.
+  - `GET /api/v1/settings` liefert die validierte Konfiguration und
+    `applied_at`.
+  - `PATCH /api/v1/settings` nimmt nur die geänderten Einstellungsfelder an.
+    Verschachtelte Objekte werden zusammengeführt. Unbekannte Felder,
+    ungültige Zeitzonen, ungültige Ports und eine Änderung, die alle aktivierten
+    Netzwerkschnittstellen abschalten würde, werden abgelehnt. Nach dem
+    atomaren Speichern wird die Datei erneut geladen; die Antwort enthält die
+    tatsächlich gespeicherten Werte, `applied_at`, `restart_required` und
+    mögliche Anwendungsfehler.
+  - `POST /api/v1/restart` benötigt `{"confirmed":true}`. Ohne ausdrückliche
+    Bestätigung wird der Neustart abgelehnt.
+
+Bearer-Tokens werden nur im Arbeitsspeicher gehalten und laufen nach 30 Minuten
+ohne erfolgreiche authentifizierte Aktion ab. Die App speichert ausschließlich
+das Token mit SecureStore und verwirft das eingegebene Passwort nach der
+Anmeldung.
+
+**Sicherheit:** Die API ist für ein vertrauenswürdiges lokales Netzwerk
+vorgesehen. HTTP verschlüsselt die Verbindung nicht; veröffentliche Port 8790
+nicht im Internet und verwende die App nicht in einem untrusted WLAN. Die API
+startet zusammen mit dem OldPC2Cloud-Prozess und wird in `--root`-Vorschauen
+nicht geöffnet.
+
 ## Voraussetzungen
 
   - Go 1.24.2 oder neuer

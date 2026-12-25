@@ -29,12 +29,16 @@ type Theme struct {
 	Danger     string `json:"danger"`
 }
 
+// dangerRed is the fixed error color. Errors always stay red so they are easy
+// to recognize, regardless of the selected theme and accent color.
+const dangerRed = "#DC2626"
+
 func defaultTheme() Theme {
 	return Theme{
 		Name: "dark", Background: "#000000", Surface: "#0A0A0A", Elevated: "#1F1F1F",
 		Border: "#5C5C5C", Text: "#FFFFFF", Muted: "#A6A6A6", Accent: "#FFFFFF",
 		AccentText: "#000000", AccentSoft: "#2B2B2B", Success: "#FFFFFF",
-		Warning: "#FFFFFF", Danger: "#FFFFFF",
+		Warning: "#FFFFFF", Danger: dangerRed,
 	}
 }
 
@@ -90,7 +94,8 @@ func mixHex(accent, base string, ratio float64) string {
 }
 
 // applyThemeAccent replaces the theme accent placeholders with the selected
-// accent color. The base palette stays black and white.
+// accent color. The base palette stays black and white; error text is always
+// red.
 func applyThemeAccent(t *Theme, accent string) {
 	hex, ok := accentPalette[accent]
 	if !ok {
@@ -105,7 +110,8 @@ func applyThemeAccent(t *Theme, accent string) {
 	t.AccentSoft = mixHex(hex, t.Background, 0.22)
 	t.Success = t.Text
 	t.Warning = hex
-	t.Danger = hex
+	// Errors always stay red, independent of the accent color.
+	t.Danger = dangerRed
 }
 
 func loadTheme(name, accent string) Theme {
@@ -202,6 +208,26 @@ func (s Styles) warning() lipgloss.Style {
 func (s Styles) danger() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(color(s.T.Danger))
 }
+
+// errorLine renders one error line red with a red "!" marker in front.
+func (s Styles) errorLine(text string) string {
+	return s.danger().Render("  ! " + text)
+}
+
+// errorLines wraps error text to width and renders every line red with a red
+// "!" marker in front. The marker counts toward width.
+func (s Styles) errorLines(text string, width int) []string {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	wrapped := wrapText(text, width-4)
+	out := make([]string, 0, len(wrapped))
+	for _, l := range wrapped {
+		out = append(out, s.errorLine(l))
+	}
+	return out
+}
+
 func (s Styles) borderChar(ch string) string {
 	return lipgloss.NewStyle().Foreground(color(s.T.Border)).Render(ch)
 }

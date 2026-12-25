@@ -13,6 +13,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"oldpc2cloud/internal/adminapi"
+	"oldpc2cloud/internal/config"
 	"oldpc2cloud/internal/modules"
 	"oldpc2cloud/internal/network"
 	"oldpc2cloud/internal/paths"
@@ -101,12 +103,14 @@ func main() {
 		commitCancel()
 	}
 
+	systemManager := system.NewManager(runner, p, 30)
+	networkService := network.NewService(runner, p, 30)
 	env := tui.Env{
 		Paths:     p,
 		Runner:    runner,
 		Collector: system.NewCollector(),
-		System:    system.NewManager(runner, p, 30),
-		Network:   network.NewService(runner, p, 30),
+		System:    systemManager,
+		Network:   networkService,
 		Sound:     sound.NewPlayer(runner),
 		Modules:   modules.NewManager(runner, p, version, 30),
 		Updater:   updates,
@@ -118,6 +122,24 @@ func main() {
 	logger.Info("OldPC2Cloud starting", "version", version, "root", p.Root, "preview", p.IsAltRoot())
 	app := tui.NewApp(env)
 	program := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseAllMotion())
+	admin := adminapi.New(p, version, systemManager, networkService, logger)
+	if !p.IsAltRoot() {
+		if err := admin.Start(); err != nil {
+			logger.Error("admin API could not start", "error", err)
+		} else {
+			admin.SetOnConfigChange(func(cfg *config.Config) {
+				program.Send(tui.ExternalSettingsChangedMsg{Config: cfg})
+			})
+			defer func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if err := admin.Close(ctx); err != nil {
+					logger.Warn("admin API shutdown failed", "error", err)
+				}
+			}()
+			logger.Info("admin API listening", "port", adminapi.Port, "api_version", adminapi.APIVersion)
+		}
+	}
 	if !p.IsAltRoot() {
 		// The local text console has no terminal mouse protocol. Read the real
 		// mouse device so the white pointer ball and clicks work on tty1.

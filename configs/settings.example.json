@@ -13,7 +13,7 @@
     "start_on_boot": true
   },
   "sound": {
-    "enabled": true,
+    "enabled": false,
     "startup": {
       "enabled": false,
       "file": "/usr/share/oldpc2cloud/sounds/startup.wav",

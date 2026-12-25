@@ -290,9 +290,7 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 	}
 	lines = append(lines, kvLines(i18n.T(lang, "Source", "Quelle"), fmt.Sprintf("github.com/%s  -  %s: %s", owner, i18n.T(lang, "topic", "Topic"), topic), 10, w, s)...)
 	if m.st.errMsg != "" {
-		for _, l := range wrapText(m.st.errMsg, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(m.st.errMsg, w)...)
 	}
 	if m.st.notice != "" {
 		for _, l := range wrapText(m.st.notice, w-6) {
@@ -386,14 +384,14 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 	}
 	switch {
 	case repo.Release == nil:
-		lines = append(lines, "  "+s.warning().Render(i18n.T(lang, "This repository has no GitHub Release yet.", "Dieses Repository hat noch kein GitHub Release.")))
+		lines = append(lines, s.errorLine(i18n.T(lang, "This repository has no GitHub Release yet.", "Dieses Repository hat noch kein GitHub Release.")))
 	case repo.Asset == nil:
-		lines = append(lines, "  "+s.warning().Render(i18n.T(lang, "The latest release has no module file (.tar.gz, .tgz or .zip).", "Das neueste Release enthält keine Moduldatei (.tar.gz, .tgz oder .zip).")))
+		lines = append(lines, s.errorLine(i18n.T(lang, "The latest release has no module file (.tar.gz, .tgz or .zip).", "Das neueste Release enthält keine Moduldatei (.tar.gz, .tgz oder .zip).")))
 	default:
 		lines = append(lines, kvLines(i18n.T(lang, "Release", "Release"), fmt.Sprintf("%s  (%s, %s)", cleanTag(repo.Release.Tag), repo.Asset.Name, formatBytes(uint64(repo.Asset.Size))), 12, w, s)...)
 	}
 	if repo.ModuleID == "" {
-		lines = append(lines, "  "+s.warning().Render(i18n.T(lang, "No module.json with an \"id\" was found in this repository.", "In diesem Repository wurde keine module.json mit einer \"id\" gefunden.")))
+		lines = append(lines, s.errorLine(i18n.T(lang, "No module.json with an \"id\" was found in this repository.", "In diesem Repository wurde keine module.json mit einer \"id\" gefunden.")))
 	}
 	if !m.storeInstallable(repo) {
 		lines = append(lines, "  "+s.muted().Render(i18n.T(lang, "This module cannot be installed yet.", "Dieses Modul kann noch nicht installiert werden.")))

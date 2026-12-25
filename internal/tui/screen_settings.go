@@ -149,7 +149,7 @@ func (m *MainModel) updateSettingsMsg(msg tea.Msg) (bool, tea.Cmd) {
 				parts = append(parts, err.Error())
 			}
 		}
-		m.set.msgLevel = 2
+		m.set.msgLevel = 3
 		m.set.message = i18n.T(lang,
 			"Settings were saved, but some system changes could not be applied: ",
 			"Die Einstellungen wurden gespeichert, aber einige Systemänderungen konnten nicht angewendet werden: ") + strings.Join(parts, " | ")
@@ -580,9 +580,7 @@ func (m *MainModel) settingsOverlay(w, bodyH int, lang string) (string, bool) {
 		lines = append(lines, "  "+m.set.input.View())
 		if m.set.inputErr != "" {
 			lines = append(lines, "")
-			for _, l := range wrapText(m.set.inputErr, textW-2) {
-				lines = append(lines, s.danger().Render(l))
-			}
+			lines = append(lines, s.errorLines(m.set.inputErr, textW-2)...)
 		}
 		return s.centeredPanel(i18n.T(lang, "Edit setting", "Einstellung bearbeiten"), strings.Join(lines, "\n"), w, bodyH, boxW), true
 
@@ -715,17 +713,19 @@ func (m *MainModel) renderSettingsFields(w, h int, lang string) string {
 	}
 	var msgLines []string
 	if m.set.message != "" {
-		style := s.muted()
-		switch m.set.msgLevel {
-		case 1:
-			style = s.success()
-		case 2:
-			style = s.warning()
-		case 3:
-			style = s.danger()
-		}
-		for _, l := range wrapText(m.set.message, w-6) {
-			msgLines = append(msgLines, "  "+style.Render(l))
+		if m.set.msgLevel == 3 {
+			msgLines = s.errorLines(m.set.message, w)
+		} else {
+			style := s.muted()
+			switch m.set.msgLevel {
+			case 1:
+				style = s.success()
+			case 2:
+				style = s.warning()
+			}
+			for _, l := range wrapText(m.set.message, w-6) {
+				msgLines = append(msgLines, "  "+style.Render(l))
+			}
 		}
 	}
 

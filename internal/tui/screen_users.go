@@ -714,11 +714,9 @@ func (m *MainModel) renderUsers(w, h int, preview bool, lang string) string {
 	if m.usr.loadErr != "" {
 		lines := []string{
 			"",
-			"  " + s.danger().Render(i18n.T(lang, "The shared user list could not be read:", "Die gemeinsame Benutzerliste konnte nicht gelesen werden:")),
+			s.errorLine(i18n.T(lang, "The shared user list could not be read:", "Die gemeinsame Benutzerliste konnte nicht gelesen werden:")),
 		}
-		for _, l := range wrapText(m.usr.loadErr, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(m.usr.loadErr, w)...)
 		for _, l := range wrapText(i18n.T(lang, "The file was not changed. Fix or remove the file, then open this tab again.", "Die Datei wurde nicht verändert. Repariere oder entferne die Datei und öffne diesen Tab erneut."), w-6) {
 			lines = append(lines, "", "  "+s.muted().Render(l))
 		}
@@ -755,9 +753,7 @@ func (m *MainModel) renderUsersList(w, h int, lang string) string {
 		}
 	}
 	if m.usr.errMsg != "" {
-		for _, l := range wrapText(m.usr.errMsg, w-6) {
-			info = append(info, "  "+s.danger().Render(l))
-		}
+		info = append(info, s.errorLines(m.usr.errMsg, w)...)
 	}
 	info = append(info, "")
 	for _, l := range wrapText(i18n.T(lang,
@@ -832,9 +828,7 @@ func (m *MainModel) renderUserDetail(w, h int, lang string) string {
 	}
 	if m.usr.errMsg != "" {
 		lines = append(lines, "")
-		for _, l := range wrapText(m.usr.errMsg, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(m.usr.errMsg, w)...)
 	}
 	if len(lines) > h {
 		lines = lines[:h]
@@ -863,9 +857,7 @@ func (m *MainModel) renderUserForm(w, h int, lang string) string {
 	}
 	if m.usr.formErr != "" {
 		lines = append(lines, "")
-		for _, l := range wrapText(m.usr.formErr, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(m.usr.formErr, w)...)
 	}
 	if len(lines) > h {
 		lines = lines[:h]
@@ -902,9 +894,7 @@ func (m *MainModel) renderUserPassword(w, h int, lang string) string {
 	}
 	if m.usr.pwErr != "" {
 		lines = append(lines, "")
-		for _, l := range wrapText(m.usr.pwErr, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(m.usr.pwErr, w)...)
 	}
 	if len(lines) > h {
 		lines = lines[:h]
@@ -967,9 +957,7 @@ func (m *MainModel) renderUserModules(w, h int, lang string) string {
 	}
 	if m.usr.errMsg != "" {
 		lines = append(lines, "")
-		for _, l := range wrapText(m.usr.errMsg, w-6) {
-			lines = append(lines, "  "+s.danger().Render(l))
-		}
+		lines = append(lines, s.errorLines(m.usr.errMsg, w)...)
 	}
 	if len(lines) > h {
 		lines = lines[:h]

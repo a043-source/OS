@@ -160,7 +160,7 @@ func (m *MainModel) moduleStatus(mod modules.Module, lang string) (plain string,
 		return i18n.T(lang, "No service", "Kein Dienst"), s.T.Muted
 	}
 	if errText, ok := m.mod.statusErrs[mod.ID]; ok && errText != "" {
-		return i18n.T(lang, "Status unavailable", "Status nicht verfügbar"), s.T.Warning
+		return i18n.T(lang, "Status unavailable", "Status nicht verfügbar"), s.T.Danger
 	}
 	st, ok := m.mod.statuses[mod.ID]
 	if !ok {
@@ -709,14 +709,10 @@ func (m *MainModel) moduleSummaryLines(mod modules.Module, w int, lang string) [
 	}
 	lines = append(lines, kvLines(i18n.T(lang, "Dependencies", "Abhängigkeiten"), deps, 13, w, s)...)
 	if len(mod.MissingDependencies) > 0 {
-		for _, l := range wrapText(i18n.T(lang, "Missing dependencies: ", "Fehlende Abhängigkeiten: ")+strings.Join(mod.MissingDependencies, ", "), w-6) {
-			lines = append(lines, "  "+s.warning().Render(l))
-		}
+		lines = append(lines, s.errorLines(i18n.T(lang, "Missing dependencies: ", "Fehlende Abhängigkeiten: ")+strings.Join(mod.MissingDependencies, ", "), w)...)
 	}
 	if msg, ok := m.mod.statusErrs[mod.ID]; ok && msg != "" {
-		for _, l := range wrapText(i18n.T(lang, "Status error: ", "Statusfehler: ")+msg, w-6) {
-			lines = append(lines, "  "+s.warning().Render(l))
-		}
+		lines = append(lines, s.errorLines(i18n.T(lang, "Status error: ", "Statusfehler: ")+msg, w)...)
 	}
 	return lines
 }
@@ -745,9 +741,7 @@ func (m *MainModel) renderModuleList(w, h int, preview bool, lang string) string
 		}
 		if len(m.moduleIssues) > 0 {
 			lines = append(lines, "")
-			for _, l := range wrapText(fmt.Sprintf(i18n.T(lang, "%d installed module manifest(s) were rejected: ", "%d installierte Modulmanifest(e) wurden abgelehnt: "), len(m.moduleIssues))+firstIssue(m.moduleIssues), w-6) {
-				lines = append(lines, "  "+s.warning().Render(l))
-			}
+			lines = append(lines, s.errorLines(fmt.Sprintf(i18n.T(lang, "%d installed module manifest(s) were rejected: ", "%d installierte Modulmanifest(e) wurden abgelehnt: "), len(m.moduleIssues))+firstIssue(m.moduleIssues), w)...)
 		}
 		if m.mod.notice != "" && !preview {
 			lines = append(lines, "", "  "+s.success().Render(m.mod.notice))
@@ -783,20 +777,18 @@ func (m *MainModel) renderModuleList(w, h int, preview bool, lang string) string
 			}
 			detail = append(detail, kvLines(i18n.T(lang, "Dependencies", "Abhängigkeiten"), deps, 13, w, s)...)
 			if len(mod.MissingDependencies) > 0 {
-				detail = append(detail, "  "+s.warning().Render(i18n.T(lang, "Missing: ", "Fehlt: ")+strings.Join(mod.MissingDependencies, ", ")))
+				detail = append(detail, s.errorLine(i18n.T(lang, "Missing: ", "Fehlt: ")+strings.Join(mod.MissingDependencies, ", ")))
 			}
 		}
 		if m.mod.notice != "" {
 			detail = append(detail, "  "+s.success().Render(truncate(m.mod.notice, w-4)))
 		}
 		if m.mod.errMsg != "" {
-			for _, l := range wrapText(m.mod.errMsg, w-6) {
-				detail = append(detail, "  "+s.danger().Render(l))
-			}
+			detail = append(detail, s.errorLines(m.mod.errMsg, w)...)
 		}
 	}
 	if len(m.moduleIssues) > 0 {
-		detail = append(detail, "  "+s.warning().Render(truncate(fmt.Sprintf(i18n.T(lang, "Rejected manifests: %d - ", "Abgelehnte Manifeste: %d - "), len(m.moduleIssues))+firstIssue(m.moduleIssues), w-4)))
+		detail = append(detail, s.errorLine(truncate(fmt.Sprintf(i18n.T(lang, "Rejected manifests: %d - ", "Abgelehnte Manifeste: %d - "), len(m.moduleIssues))+firstIssue(m.moduleIssues), w-4)))
 	}
 
 	summary := fmt.Sprintf(i18n.T(lang, "%d installed module(s)", "%d installierte(s) Modul(e)"), total)
@@ -890,9 +882,7 @@ func (m *MainModel) renderModules(w, h int, preview bool, moduleID string, detai
 		}
 	}
 	if m.mod.errMsg != "" {
-		for _, l := range wrapText(m.mod.errMsg, w-6) {
-			msgLines = append(msgLines, "  "+s.danger().Render(l))
-		}
+		msgLines = append(msgLines, s.errorLines(m.mod.errMsg, w)...)
 	}
 	if len(msgLines) > 0 {
 		actionLines = append(actionLines, "")
