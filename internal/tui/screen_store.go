@@ -291,7 +291,7 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 		if !m.cfg.Interface.Animations || preview {
 			spinner = spinnerFrame(-1)
 		}
-		status = s.accentBold().Render(spinner + " " + i18n.T(lang, "Checking GitHub for modules...", "GitHub wird nach Modulen durchsucht..."))
+		status = s.sectionLabel(spinner + " " + i18n.T(lang, "Checking GitHub for modules...", "GitHub wird nach Modulen durchsucht..."))
 	} else if !m.st.reposTime.IsZero() {
 		status = s.muted().Render(fmt.Sprintf(i18n.T(lang, "Checked %s  -  refreshes every %ds", "Geprüft %s  -  Aktualisierung alle %ds"), m.st.reposTime.Local().Format("15:04:05"), int(m.storeCheckInterval().Seconds())))
 	} else if m.st.checked {
@@ -317,7 +317,7 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 		if !m.cfg.Interface.Animations || preview {
 			spinner = spinnerFrame(-1)
 		}
-		lines = append(lines, "  "+s.accentBold().Render(spinner+" "+m.st.busyMsg))
+		lines = append(lines, "  "+s.sectionLabel(spinner+" "+m.st.busyMsg))
 	}
 	lines = append(lines, "")
 

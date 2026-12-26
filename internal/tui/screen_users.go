@@ -683,7 +683,7 @@ func (m *MainModel) usersFormRow(label string, input *textinput.Model, focused b
 	marker := "  "
 	labelStyled := s.muted().Render(fit(label, labelW-1))
 	if focused {
-		marker = s.accentBold().Render("> ")
+		marker = s.marker()
 		labelStyled = s.accentBold().Render(fit(label, labelW-1))
 	}
 	return marker + labelStyled + " " + input.View()
@@ -745,7 +745,7 @@ func (m *MainModel) renderUsersList(w, h int, lang string) string {
 	total := len(list) + 1
 	m.clampUsersListIdx()
 
-	header := "  " + s.muted().Render(fmt.Sprintf(i18n.T(lang, "Users (%d)", "Benutzer (%d)"), len(list)))
+	header := "  " + s.sectionLabel(fmt.Sprintf(i18n.T(lang, "Users (%d)", "Benutzer (%d)"), len(list)))
 	var info []string
 	if m.usr.notice != "" {
 		for _, l := range wrapText(m.usr.notice, w-6) {
@@ -798,7 +798,7 @@ func (m *MainModel) renderUserDetail(w, h int, lang string) string {
 	}
 	lines := []string{
 		"",
-		"  " + s.bold().Render(u.Username) + "  " + s.muted().Render("["+userRoleLabel(u.Role, lang)+"]"),
+		"  " + s.sectionLabel(u.Username) + "  " + s.muted().Render("["+userRoleLabel(u.Role, lang)+"]"),
 		"",
 	}
 	passwordState := i18n.T(lang, "set", "gesetzt")
@@ -840,7 +840,7 @@ func (m *MainModel) renderUserForm(w, h int, lang string) string {
 	s := m.styles
 	lines := []string{
 		"",
-		"  " + s.bold().Render(i18n.T(lang, "Create new user", "Neuen Benutzer erstellen")),
+		"  " + s.sectionLabel(i18n.T(lang, "Create new user", "Neuen Benutzer erstellen")),
 		"",
 	}
 	labelW := 21
@@ -869,7 +869,7 @@ func (m *MainModel) renderUserPassword(w, h int, lang string) string {
 	s := m.styles
 	lines := []string{
 		"",
-		"  " + s.bold().Render(fmt.Sprintf(i18n.T(lang, "Set a new password for %s", "Neues Passwort für %s festlegen"), m.usr.selName)),
+		"  " + s.sectionLabel(fmt.Sprintf(i18n.T(lang, "Set a new password for %s", "Neues Passwort für %s festlegen"), m.usr.selName)),
 		"",
 	}
 	labelW := 21
@@ -910,7 +910,7 @@ func (m *MainModel) renderUserModules(w, h int, lang string) string {
 	}
 	lines := []string{
 		"",
-		"  " + s.bold().Render(fmt.Sprintf(i18n.T(lang, "Modules for %s", "Module für %s"), u.Username)),
+		"  " + s.sectionLabel(fmt.Sprintf(i18n.T(lang, "Modules for %s", "Module für %s"), u.Username)),
 		"",
 	}
 	opts := m.userModuleOptions(*u)

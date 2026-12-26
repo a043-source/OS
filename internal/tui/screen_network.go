@@ -708,7 +708,7 @@ func (m *MainModel) netInputRow(label string, input *textinput.Model, focused bo
 	marker := "  "
 	labelStyled := s.muted().Render(fit(label, labelW-1))
 	if focused {
-		marker = s.accentBold().Render("> ")
+		marker = s.marker()
 		labelStyled = s.accentBold().Render(fit(label, labelW-1))
 	}
 	return marker + labelStyled + " " + input.View()
@@ -746,7 +746,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		if !m.cfg.Interface.Animations {
 			spinner = spinnerFrame(-1)
 		}
-		lines := []string{"", "  " + s.accentBold().Render(spinner+" "+m.net.busyMsg), ""}
+		lines := []string{"", "  " + s.sectionLabel(spinner+" "+m.net.busyMsg), ""}
 		for _, l := range wrapText(i18n.T(lang, "NetworkManager is applying a real configuration and the connectivity check fetches the configured URL. This can take a few seconds.", "NetworkManager wendet eine echte Konfiguration an und die Verbindungsprüfung ruft die konfigurierte URL ab. Das kann einige Sekunden dauern."), w-6) {
 			lines = append(lines, "  "+s.muted().Render(l))
 		}
@@ -762,7 +762,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 			i18n.T(lang, "Verify internet connectivity", "Internetverbindung prüfen"),
 			i18n.T(lang, "Refresh interfaces", "Schnittstellen aktualisieren"),
 		}
-		tail := []string{"", "  " + s.accentBold().Render(i18n.T(lang, "Actions", "Aktionen"))}
+		tail := []string{"", "  " + s.sectionLabel(i18n.T(lang, "Actions", "Aktionen"))}
 		for i, a := range actions {
 			tail = append(tail, s.option(a, i == m.net.actionIdx, true, w))
 		}
@@ -770,7 +770,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 			tail = append(tail, "")
 			tail = append(tail, msgLines...)
 		}
-		head := []string{"", "  " + s.accentBold().Render(i18n.T(lang, "Network interfaces", "Netzwerkschnittstellen"))}
+		head := []string{"", "  " + s.sectionLabel(i18n.T(lang, "Network interfaces", "Netzwerkschnittstellen"))}
 		var ifaceBlock []string
 		if len(m.net.ifaces) == 0 {
 			ifaceBlock = []string{"  " + s.muted().Render(i18n.T(lang, "No Ethernet or Wi-Fi adapters were detected.", "Keine Ethernet- oder WLAN-Adapter erkannt."))}
@@ -783,7 +783,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		}
 		if len(wifiIfacesFrom(m.net.ifaces)) == 0 && m.net.wifiDiag != nil {
 			if diag := wifiDiagnosisLines(m.net.wifiDiag, lang); len(diag) > 0 {
-				ifaceBlock = append(ifaceBlock, "", "  "+s.accentBold().Render(i18n.T(lang, "Wi-Fi diagnosis", "WLAN-Diagnose")))
+				ifaceBlock = append(ifaceBlock, "", "  "+s.sectionLabel(i18n.T(lang, "Wi-Fi diagnosis", "WLAN-Diagnose")))
 				for _, dl := range diag {
 					for _, l := range wrapText(dl, w-6) {
 						ifaceBlock = append(ifaceBlock, "  "+s.muted().Render(l))
@@ -808,7 +808,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		return strings.Join(lines, "\n")
 
 	case netScreenEthSelect:
-		lines := []string{"", "  " + s.accentBold().Render(i18n.T(lang, "Select the Ethernet interface", "Wähle die Ethernet-Schnittstelle")), ""}
+		lines := []string{"", "  " + s.sectionLabel(i18n.T(lang, "Select the Ethernet interface", "Wähle die Ethernet-Schnittstelle")), ""}
 		for i, iface := range m.net.ethIfaces {
 			lines = append(lines, s.option(ifaceLabel(iface), i == m.net.focus, true, w))
 		}
@@ -819,7 +819,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		return strings.Join(sliceForView(lines, h, 0), "\n")
 
 	case netScreenEthMode:
-		lines := []string{"", "  " + s.accentBold().Render(fmt.Sprintf(i18n.T(lang, "Configure %s", "%s konfigurieren"), m.net.ethIface)), ""}
+		lines := []string{"", "  " + s.sectionLabel(fmt.Sprintf(i18n.T(lang, "Configure %s", "%s konfigurieren"), m.net.ethIface)), ""}
 		lines = append(lines, "  "+s.muted().Render(i18n.T(lang, "Interface: ", "Schnittstelle: ")+ifaceLabelByDevice(m.net.ethIfaces, m.net.ethIface)), "")
 		lines = append(lines,
 			s.option(i18n.T(lang, "Automatic (DHCP)", "Automatisch (DHCP)"), m.net.ethMode == 0, true, w),
@@ -836,7 +836,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		return strings.Join(sliceForView(lines, h, 0), "\n")
 
 	case netScreenEthForm:
-		lines := []string{"", "  " + s.accentBold().Render(fmt.Sprintf(i18n.T(lang, "Manual IPv4 configuration for %s", "Manuelle IPv4-Konfiguration für %s"), m.net.ethIface)), ""}
+		lines := []string{"", "  " + s.sectionLabel(fmt.Sprintf(i18n.T(lang, "Manual IPv4 configuration for %s", "Manuelle IPv4-Konfiguration für %s"), m.net.ethIface)), ""}
 		lw := 18
 		lines = append(lines,
 			m.netInputRow(i18n.T(lang, "Address (CIDR)", "Adresse (CIDR)"), &m.net.ethAddr, m.net.ethFocus == 0, lw),
@@ -854,7 +854,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		return strings.Join(sliceForView(lines, h, 0), "\n")
 
 	case netScreenWifiSelect:
-		lines := []string{"", "  " + s.accentBold().Render(i18n.T(lang, "Select the Wi-Fi interface", "Wähle die WLAN-Schnittstelle")), ""}
+		lines := []string{"", "  " + s.sectionLabel(i18n.T(lang, "Select the Wi-Fi interface", "Wähle die WLAN-Schnittstelle")), ""}
 		for i, iface := range m.net.wifiIfaces {
 			lines = append(lines, s.option(ifaceLabel(iface), i == m.net.focus, true, w))
 		}
@@ -865,7 +865,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		return strings.Join(sliceForView(lines, h, 0), "\n")
 
 	case netScreenWifiList:
-		lines := []string{"", "  " + s.accentBold().Render(fmt.Sprintf(i18n.T(lang, "Wi-Fi networks on %s", "WLAN-Netzwerke auf %s"), m.net.wifiDevice)), ""}
+		lines := []string{"", "  " + s.sectionLabel(fmt.Sprintf(i18n.T(lang, "Wi-Fi networks on %s", "WLAN-Netzwerke auf %s"), m.net.wifiDevice)), ""}
 		for _, l := range m.netMessageLines(w, lang) {
 			lines = append(lines, l)
 		}
@@ -908,7 +908,7 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 		return strings.Join(sliceForView(lines, h, 0), "\n")
 
 	case netScreenWifiPassword:
-		lines := []string{"", "  " + s.accentBold().Render(fmt.Sprintf(i18n.T(lang, "Join \"%s\"", "\"%s\" beitreten"), m.net.wifiTarget.SSID)), ""}
+		lines := []string{"", "  " + s.sectionLabel(fmt.Sprintf(i18n.T(lang, "Join \"%s\"", "\"%s\" beitreten"), m.net.wifiTarget.SSID)), ""}
 		lines = append(lines, "  "+s.muted().Render(i18n.T(lang, "Device: ", "Gerät: ")+m.net.wifiDevice+"   "+i18n.T(lang, "Security: ", "Sicherheit: ")+wifiSecurityLabel(m.net.wifiTarget, lang)), "")
 		lines = append(lines, m.netInputRow(i18n.T(lang, "Password", "Passwort"), &m.net.wifiPass, true, 18), "")
 		for _, l := range wrapText(i18n.T(lang, "The password stays hidden while typing. NetworkManager stores it in a root-only (0600) keyfile, never in settings.json.", "Das Passwort bleibt bei der Eingabe verborgen. NetworkManager speichert es in einer nur für root lesbaren (0600) Datei, nie in settings.json."), w-6) {

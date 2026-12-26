@@ -55,7 +55,7 @@ type settingsAppliedMsg struct {
 
 func (m *MainModel) newSettingsInput() textinput.Model {
 	ti := textinput.New()
-	ti.Prompt = "> "
+	ti.Prompt = "▌ "
 	ti.Placeholder = ""
 	ti.CharLimit = 512
 	ti.Width = 40
@@ -512,7 +512,7 @@ func (m *MainModel) settingsOverlay(w, bodyH int, lang string) (string, bool) {
 			spinner = spinnerFrame(-1)
 		}
 		lines := []string{
-			s.accentBold().Render("  " + spinner + " " + i18n.T(lang, "Saved. Applying system changes...", "Gespeichert. Systemänderungen werden angewendet...")),
+			"  " + s.sectionLabel(spinner+" "+i18n.T(lang, "Saved. Applying system changes...", "Gespeichert. Systemänderungen werden angewendet...")),
 			"",
 		}
 		for _, l := range wrapText(i18n.T(lang, "Hostname, timezone, keyboard, security and network preferences are being applied with real system tools.", "Hostname, Zeitzone, Tastatur, Sicherheit und Netzwerk-Einstellungen werden mit echten Systemwerkzeugen angewendet."), textW) {
@@ -576,7 +576,7 @@ func (m *MainModel) settingsOverlay(w, bodyH int, lang string) (string, bool) {
 			lines = append(lines, s.muted().Render(l))
 		}
 		lines = append(lines, "")
-		lines = append(lines, "  "+s.accentBold().Render(def.label(lang)))
+		lines = append(lines, "  "+s.sectionLabel(def.label(lang)))
 		lines = append(lines, "  "+m.set.input.View())
 		if m.set.inputErr != "" {
 			lines = append(lines, "")
@@ -696,7 +696,7 @@ func (m *MainModel) renderSettingsFields(w, h int, lang string) string {
 	}
 
 	title := categoryListLabel(cat, lang)
-	header := "  " + s.accentBold().Render(title)
+	header := "  " + s.sectionLabel(title)
 	if m.set.dirty {
 		header += s.warning().Render("   * " + i18n.T(lang, "Unsaved changes", "Ungespeicherte Änderungen"))
 	}

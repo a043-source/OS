@@ -35,10 +35,10 @@ const dangerRed = "#DC2626"
 
 func defaultTheme() Theme {
 	return Theme{
-		Name: "dark", Background: "#000000", Surface: "#0A0A0A", Elevated: "#1F1F1F",
-		Border: "#5C5C5C", Text: "#FFFFFF", Muted: "#A6A6A6", Accent: "#FFFFFF",
-		AccentText: "#000000", AccentSoft: "#2B2B2B", Success: "#FFFFFF",
-		Warning: "#FFFFFF", Danger: dangerRed,
+		Name: "dark", Background: "#0B1017", Surface: "#111823", Elevated: "#1B2635",
+		Border: "#33465C", Text: "#EAF1F8", Muted: "#8FA3B8", Accent: "#FFFFFF",
+		AccentText: "#000000", AccentSoft: "#34404E", Success: "#34D399",
+		Warning: "#FBBF24", Danger: dangerRed,
 	}
 }
 
@@ -94,8 +94,7 @@ func mixHex(accent, base string, ratio float64) string {
 }
 
 // applyThemeAccent replaces the theme accent placeholders with the selected
-// accent color. The base palette stays black and white; error text is always
-// red.
+// accent color. Success, warning and error keep their semantic colors.
 func applyThemeAccent(t *Theme, accent string) {
 	hex, ok := accentPalette[accent]
 	if !ok {
@@ -108,10 +107,8 @@ func applyThemeAccent(t *Theme, accent string) {
 	t.Accent = hex
 	t.AccentText = contrastText(hex)
 	t.AccentSoft = mixHex(hex, t.Background, 0.22)
-	t.Success = t.Text
-	t.Warning = hex
-	// Errors always stay red, independent of the accent color.
-	t.Danger = dangerRed
+	// Success, warning and danger keep their semantic colors from the theme so
+	// health states stay readable with every accent color.
 }
 
 func loadTheme(name, accent string) Theme {
@@ -175,9 +172,6 @@ func newStyles(themeName, accentName string) Styles {
 
 func color(hex string) lipgloss.Color { return lipgloss.Color(hex) }
 
-func (s Styles) base() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.Background))
-}
 func (s Styles) screen() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.Background))
 }
@@ -198,6 +192,12 @@ func (s Styles) accent() lipgloss.Style {
 }
 func (s Styles) accentBold() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(color(s.T.Accent)).Bold(true)
+}
+func (s Styles) onElevated() lipgloss.Style {
+	return lipgloss.NewStyle().Background(color(s.T.Elevated))
+}
+func (s Styles) onSurface() lipgloss.Style {
+	return lipgloss.NewStyle().Background(color(s.T.Surface))
 }
 func (s Styles) success() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(color(s.T.Success))
@@ -234,21 +234,34 @@ func (s Styles) borderChar(ch string) string {
 func (s Styles) selected(text string) string {
 	return lipgloss.NewStyle().Foreground(color(s.T.AccentText)).Background(color(s.T.Accent)).Bold(true).Render(text)
 }
-func (s Styles) selectedSoft(text string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.AccentSoft)).Bold(true).Render(text)
-}
-func (s Styles) badge(text string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.Warning)).Background(color(s.T.Elevated)).Bold(true).Render(" " + text + " ")
-}
-func (s Styles) pill(text string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.Background)).Background(color(s.T.Accent)).Bold(true).Render(" " + text + " ")
-}
-func (s Styles) pillMuted(text string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.Muted)).Background(color(s.T.Elevated)).Render(" " + text + " ")
+
+// marker is the accent bar in front of a focused row.
+func (s Styles) marker() string {
+	return s.accentBold().Render("▌ ")
 }
 
-// topBar renders a one-line bar with left and right content separated by
-// background-colored space.
+// sectionLabel renders an in-panel section heading with an accent bar.
+func (s Styles) sectionLabel(text string) string {
+	return s.accent().Render("▌ ") + s.accentBold().Render(text)
+}
+
+// sidebarHeading renders a muted uppercase group heading in the sidebar.
+func (s Styles) sidebarHeading(text string) string {
+	return lipgloss.NewStyle().Foreground(color(s.T.Muted)).Bold(true).Render("  " + text)
+}
+
+// statChip renders a small header chip with a muted label and an accent value.
+func (s Styles) statChip(label, value string) string {
+	bg := lipgloss.NewStyle().Background(color(s.T.Elevated))
+	return bg.Foreground(color(s.T.Muted)).Render(" "+label+" ") +
+		bg.Foreground(color(s.T.Accent)).Bold(true).Render(value+" ")
+}
+func (s Styles) pill(text string) string {
+	return lipgloss.NewStyle().Foreground(color(s.T.AccentText)).Background(color(s.T.Accent)).Bold(true).Render(" " + text + " ")
+}
+
+// topBar renders a one-line surface bar with left and right content separated
+// by background-colored space.
 func (s Styles) topBar(left, right string, width int) string {
 	if width <= 0 {
 		return ""
@@ -267,20 +280,29 @@ func (s Styles) topBar(left, right string, width int) string {
 	if gap < 0 {
 		gap = 0
 	}
-	return s.screenLine(" "+left+strings.Repeat(" ", gap)+right+" ", width)
+	return s.surfaceLine(" "+left+strings.Repeat(" ", gap)+right+" ", width)
 }
 
-// option renders a menu row of exactly width cells. Selected enabled rows use
-// the accent bar; disabled rows are muted and cannot be activated.
+// footerBar renders the footer hints on a surface bar with a small accent
+// marker in front.
+func (s Styles) footerBar(hints string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	return s.surfaceLine(" "+s.accentBold().Render("▌")+hints, width)
+}
+
+// option renders a menu row of exactly width cells with a soft accent bar for
+// the selected row. Disabled rows are muted and cannot be activated.
 func (s Styles) option(label string, selected, enabled bool, width int) string {
 	if width < 4 {
 		return truncate(label, width)
 	}
 	if selected && enabled {
-		return s.selected(fit("> "+label, width))
+		return s.optionRow(label, width, s.T.Accent, s.T.AccentSoft, s.T.Text)
 	}
 	if selected {
-		return lipgloss.NewStyle().Foreground(color(s.T.Warning)).Background(color(s.T.Elevated)).Bold(true).Render(fit("> "+label, width))
+		return s.optionRow(label, width, s.T.Warning, s.T.Elevated, s.T.Warning)
 	}
 	if !enabled {
 		return s.muted().Render(fit("  "+label, width))
@@ -288,11 +310,27 @@ func (s Styles) option(label string, selected, enabled bool, width int) string {
 	return fit("  "+label, width)
 }
 
-func (s Styles) key(key string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.Text)).Background(color(s.T.Elevated)).Bold(true).Render(" " + key + " ")
+// optionRow renders a selected row with an accent marker and a tinted
+// background across the full row width.
+func (s Styles) optionRow(label string, width int, markerHex, bgHex, textHex string) string {
+	bodyW := width - 2
+	if bodyW < 1 {
+		return truncate(label, width)
+	}
+	body := fit(label, bodyW)
+	marker := lipgloss.NewStyle().Foreground(color(markerHex)).Background(color(bgHex)).Bold(true).Render("▌ ")
+	content := lipgloss.NewStyle().Foreground(color(textHex)).Background(color(bgHex)).Bold(true).Render(body)
+	return marker + content
 }
-func (s Styles) path(text string) string {
-	return lipgloss.NewStyle().Foreground(color(s.T.Accent)).Render(text)
+
+// optionSoft highlights the selected sidebar entry while the content panel has
+// focus. It sits on the elevated surface so the eye stays on the open screen.
+func (s Styles) optionSoft(label string, width int) string {
+	return s.optionRow(label, width, s.T.Accent, s.T.Elevated, s.T.Text)
+}
+
+func (s Styles) key(key string) string {
+	return lipgloss.NewStyle().Foreground(color(s.T.Accent)).Background(color(s.T.Elevated)).Bold(true).Render(" " + key + " ")
 }
 func (s Styles) bgSpace(n int) string {
 	if n <= 0 {
@@ -386,5 +424,3 @@ func wrapText(text string, width int) []string {
 	}
 	return out
 }
-
-func itoa(n int) string { return fmt.Sprintf("%d", n) }

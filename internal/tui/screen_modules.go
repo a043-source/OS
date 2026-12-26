@@ -698,7 +698,7 @@ func (m *MainModel) modulesOverlay(w, bodyH int, lang string) (string, bool) {
 		if !m.cfg.Interface.Animations {
 			spinner = spinnerFrame(-1)
 		}
-		lines := []string{"  " + s.accentBold().Render(spinner+" "+m.mod.busyMsg), ""}
+		lines := []string{"  " + s.sectionLabel(spinner+" "+m.mod.busyMsg), ""}
 		for _, l := range wrapText(i18n.T(lang, "Systemd and the module manager are performing a real operation.", "Systemd und der Modulmanager führen einen echten Vorgang aus."), textW) {
 			lines = append(lines, s.muted().Render(l))
 		}
@@ -782,7 +782,7 @@ func (m *MainModel) moduleSummaryLines(mod modules.Module, w int, lang string) [
 	s := m.styles
 	plain, hex := m.moduleStatus(mod, lang)
 	status := lipgloss.NewStyle().Foreground(color(hex)).Bold(true).Render(plain)
-	lines := []string{"  " + s.bold().Render(mod.Name+"  v"+mod.Version) + "  " + status}
+	lines := []string{"  " + s.sectionLabel(mod.Name+"  v"+mod.Version) + "  " + status}
 	for _, l := range wrapText(mod.Description, w-6) {
 		lines = append(lines, "  "+s.text().Render(l))
 	}
@@ -865,7 +865,7 @@ func (m *MainModel) renderModuleList(w, h int, preview bool, lang string) string
 	if total == 0 {
 		lines := []string{
 			"",
-			"  " + s.bold().Render(i18n.T(lang, "No modules are installed.", "Es sind keine Module installiert.")),
+			"  " + s.sectionLabel(i18n.T(lang, "No modules are installed.", "Es sind keine Module installiert.")),
 			"",
 		}
 		text := i18n.T(lang,

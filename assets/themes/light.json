@@ -1,15 +1,15 @@
 {
   "name": "light",
   "background": "#FFFFFF",
-  "surface": "#FFFFFF",
-  "elevated": "#EDEDED",
-  "border": "#8A8A8A",
-  "text": "#000000",
-  "muted": "#555555",
+  "surface": "#F8FAFC",
+  "elevated": "#E2E8F0",
+  "border": "#9AAABD",
+  "text": "#0F172A",
+  "muted": "#5B6B7F",
   "accent": "#000000",
   "accent_text": "#FFFFFF",
-  "accent_soft": "#E0E0E0",
-  "success": "#000000",
-  "warning": "#000000",
+  "accent_soft": "#CBD5E1",
+  "success": "#15803D",
+  "warning": "#B45309",
   "danger": "#DC2626"
 }

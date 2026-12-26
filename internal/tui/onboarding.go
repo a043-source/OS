@@ -104,8 +104,6 @@ type OnboardingModel struct {
 	completing     bool
 	completeErr    string
 	completeScroll int
-
-	mouse mouseState
 }
 
 func newOnboardingModel(env Env, cfg *config.Config, state *onboarding.State) *OnboardingModel {

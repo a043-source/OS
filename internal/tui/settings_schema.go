@@ -213,14 +213,14 @@ func allSettingCategories() []settingCategory {
 			key: "appearance", labelEn: "Appearance", labelDe: "Darstellung",
 			fields: []settingDef{
 				selectDef("interface.theme", "Background", "Hintergrund",
-					"Black or white background. The interface is always black and white plus the accent color. Applied immediately after saving.",
-					"Schwarzer oder weißer Hintergrund. Die Oberfläche ist immer schwarz-weiß plus Akzentfarbe. Wird nach dem Speichern sofort angewendet.",
+					"Dark slate or light background. Status colors stay green, amber and red; the accent color highlights selected rows, titles and markers. Applied immediately after saving.",
+					"Dunkler Schieferton oder heller Hintergrund. Statusfarben bleiben grün, bernstein und rot; die Akzentfarbe hebt ausgewählte Zeilen, Titel und Markierungen hervor. Wird nach dem Speichern sofort angewendet.",
 					func(c *config.Config) string { return c.Interface.Theme },
 					func(c *config.Config, v string) { c.Interface.Theme = v },
 					themeOptions),
 				selectDef("interface.accent", "Accent color", "Akzentfarbe",
-					"The one color used for selected rows, titles and markers. 'White' keeps the interface purely black and white. Applied immediately after saving.",
-					"Die eine Farbe für ausgewählte Zeilen, Titel und Markierungen. 'Weiß' hält die Oberfläche rein schwarz-weiß. Wird nach dem Speichern sofort angewendet.",
+					"The highlight color for selected rows, titles and markers. Status colors stay green, amber and red. Applied immediately after saving.",
+					"Die Hervorhebungsfarbe für ausgewählte Zeilen, Titel und Markierungen. Statusfarben bleiben grün, bernstein und rot. Wird nach dem Speichern sofort angewendet.",
 					func(c *config.Config) string { return c.Interface.Accent },
 					func(c *config.Config, v string) { c.Interface.Accent = v },
 					accentOptions),
@@ -517,14 +517,14 @@ func timezoneOptions(cfg *config.Config) []settingOption {
 
 func themeOptions(*config.Config) []settingOption {
 	return []settingOption{
-		{value: "dark", labelEn: "Black background (default)", labelDe: "Schwarzer Hintergrund (Standard)"},
-		{value: "light", labelEn: "White background", labelDe: "Weißer Hintergrund"},
+		{value: "dark", labelEn: "Dark background (default)", labelDe: "Dunkler Hintergrund (Standard)"},
+		{value: "light", labelEn: "Light background", labelDe: "Heller Hintergrund"},
 	}
 }
 
 func accentOptions(*config.Config) []settingOption {
 	return []settingOption{
-		{value: "white", labelEn: "White (black and white only)", labelDe: "Weiß (nur schwarz-weiß)"},
+		{value: "white", labelEn: "White", labelDe: "Weiß"},
 		{value: "amber", labelEn: "Amber", labelDe: "Bernstein"},
 		{value: "orange", labelEn: "Orange", labelDe: "Orange"},
 		{value: "red", labelEn: "Red", labelDe: "Rot"},

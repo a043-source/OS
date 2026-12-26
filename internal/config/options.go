@@ -10,7 +10,7 @@ const (
 var Languages = []string{LanguageEnglish, LanguageGerman}
 
 // Themes lists the delivered interface themes (assets/themes/<name>.json).
-// Both themes are black and white; the accent color is chosen separately.
+// Both themes use semantic status colors; the accent color is chosen separately.
 var Themes = []string{"dark", "light"}
 
 // Accents lists the accent colors that can be combined with either theme.

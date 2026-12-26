@@ -565,7 +565,7 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 	status := ""
 	switch {
 	case u.checking:
-		status = s.accentBold().Render(m.updatesSpinner(preview) + " " + i18n.T(lang, "Checking GitHub for a new release...", "GitHub wird nach einem neuen Release durchsucht..."))
+		status = s.sectionLabel(m.updatesSpinner(preview) + " " + i18n.T(lang, "Checking GitHub for a new release...", "GitHub wird nach einem neuen Release durchsucht..."))
 	case !u.checkedAt.IsZero() && u.checkErr == "":
 		status = s.muted().Render(fmt.Sprintf(i18n.T(lang, "Checked at %s", "Geprüft um %s"), u.checkedAt.Local().Format("15:04:05")))
 	}
@@ -625,7 +625,7 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 
 	// Progress of a running job.
 	if u.busy {
-		lines = append(lines, "  "+s.accentBold().Render(m.updatesSpinner(preview)+" "+m.updateBusyText(lang)))
+		lines = append(lines, "  "+s.sectionLabel(m.updatesSpinner(preview)+" "+m.updateBusyText(lang)))
 		if u.progress != nil {
 			phase, done, total := u.progress.Snapshot()
 			phaseText := updatePhaseLabel(phase, lang)
@@ -650,7 +650,7 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 
 	// Disk choice for the first installation.
 	if u.choosingDisk && !u.busy {
-		lines = append(lines, "  "+s.bold().Render(i18n.T(lang, "Choose the internal disk. All data on it will be erased:", "Wähle die interne Festplatte. Alle Daten darauf werden gelöscht:")))
+		lines = append(lines, "  "+s.sectionLabel(i18n.T(lang, "Choose the internal disk. All data on it will be erased:", "Wähle die interne Festplatte. Alle Daten darauf werden gelöscht:")))
 		for i, d := range u.disks {
 			row := fmt.Sprintf("%s  %s  %s", d.Path, strings.TrimSpace(d.Model), formatBytes(d.Size))
 			if i == u.diskSel && m.cfg.Interface.Animations && !preview {

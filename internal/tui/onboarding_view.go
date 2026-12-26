@@ -58,9 +58,9 @@ func (m *OnboardingModel) View(w, h int) string {
 	lang := m.lang()
 	s := m.styles
 	left := s.pill("OLDPC2CLOUD")
-	right := s.muted().Render(fmt.Sprintf("%s  %d / %d", i18n.T(lang, "FIRST-TIME SETUP", "ERSTEINRICHTUNG"), m.step+1, onboarding.StepCount))
+	right := s.muted().Render(i18n.T(lang, "FIRST-TIME SETUP", "ERSTEINRICHTUNG")) + "  " + s.pill(fmt.Sprintf("%d / %d", m.step+1, onboarding.StepCount))
 	header := s.topBar(left, right, w)
-	footer := s.screenLine(" "+m.footerHints(lang), w)
+	footer := s.footerBar(m.footerHints(lang), w)
 
 	bodyH := bodyHeight(h)
 	var body string
@@ -77,7 +77,6 @@ func (m *OnboardingModel) View(w, h int) string {
 	lines := []string{header, s.bgSpace(w)}
 	lines = append(lines, strings.Split(body, "\n")...)
 	lines = append(lines, s.bgSpace(w), footer)
-	lines = overlayPointer(lines, m.mouse, w, h)
 	return strings.Join(lines, "\n")
 }
 
@@ -131,8 +130,12 @@ func (m *OnboardingModel) mutedLines(text string, width int) []string {
 func (m *OnboardingModel) boldLines(text string, width int) []string {
 	wrapped := wrapText(text, width-4)
 	out := make([]string, 0, len(wrapped))
-	for _, l := range wrapped {
-		out = append(out, m.styles.bold().Render("  "+l))
+	for i, l := range wrapped {
+		if i == 0 {
+			out = append(out, "  "+m.styles.accent().Render("▌ ")+m.styles.bold().Render(l))
+		} else {
+			out = append(out, "    "+m.styles.bold().Render(l))
+		}
 	}
 	return out
 }
@@ -199,7 +202,7 @@ func (m *OnboardingModel) languageBody(innerW, innerH int, lang string) string {
 	lines := []string{
 		m.progressLine(lang),
 		"",
-		s.bold().Render("  " + i18n.T(lang, "Choose the language of OldPC2Cloud.", "Wähle die Sprache für OldPC2Cloud.")),
+		"  " + s.sectionLabel(i18n.T(lang, "Choose the language of OldPC2Cloud.", "Wähle die Sprache für OldPC2Cloud.")),
 		"",
 	}
 	labels := map[string]string{
@@ -296,7 +299,7 @@ func (m *OnboardingModel) keyboardBody(innerW, innerH int, lang string) string {
 	lines := []string{
 		m.progressLine(lang),
 		"",
-		s.bold().Render("  " + i18n.T(lang, "Choose the keyboard layout for this computer.", "Wähle das Tastaturlayout für diesen Computer.")),
+		"  " + s.sectionLabel(i18n.T(lang, "Choose the keyboard layout for this computer.", "Wähle das Tastaturlayout für diesen Computer.")),
 		"",
 	}
 	reserve := 0
@@ -344,7 +347,7 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 		if !m.cfg.Interface.Animations {
 			spinner = "|"
 		}
-		lines = append(lines, s.accentBold().Render("  "+spinner+" "+m.netBusyMsg))
+		lines = append(lines, "  "+s.sectionLabel(spinner+" "+m.netBusyMsg))
 		lines = append(lines, "", s.muted().Render("  "+i18n.T(lang, "This can take a few seconds. OldPC2Cloud verifies real internet connectivity before continuing.", "Das kann einige Sekunden dauern. OldPC2Cloud prüft zuerst eine echte Internetverbindung.")))
 		return strings.Join(lines, "\n")
 	}
@@ -358,7 +361,7 @@ func (m *OnboardingModel) networkBody(innerW, innerH int, lang string) string {
 			if !m.cfg.Interface.Animations {
 				spinner = "|"
 			}
-			lines = append(lines, s.accentBold().Render("  "+spinner+" "+i18n.T(lang, "Detecting network adapters...", "Netzwerkadapter werden erkannt...")))
+			lines = append(lines, "  "+s.sectionLabel(spinner+" "+i18n.T(lang, "Detecting network adapters...", "Netzwerkadapter werden erkannt...")))
 		} else {
 			ethLabel := i18n.T(lang, "Ethernet", "Ethernet")
 			if len(m.ethIfaces) > 0 {
@@ -464,7 +467,7 @@ func (m *OnboardingModel) formInputRow(label string, input interface{ View() str
 	marker := "  "
 	labelStyled := s.muted().Render(fit(label, labelW-1))
 	if focused {
-		marker = s.accentBold().Render("> ")
+		marker = s.marker()
 		labelStyled = s.accentBold().Render(fit(label, labelW-1))
 	}
 	return marker + labelStyled + " " + input.View()
@@ -487,7 +490,7 @@ func (m *OnboardingModel) serverBody(innerW, innerH int, lang string) string {
 	labelStyled := s.muted().Render(fit(i18n.T(lang, "Hostname", "Hostname"), lw-1))
 	hostValue := s.text().Render(m.hostInput.Value())
 	if m.serverFocus == 0 {
-		marker = s.accentBold().Render("> ")
+		marker = s.marker()
 		labelStyled = s.accentBold().Render(fit(i18n.T(lang, "Hostname", "Hostname"), lw-1))
 		hostValue = m.hostInput.View()
 	}
@@ -497,7 +500,7 @@ func (m *OnboardingModel) serverBody(innerW, innerH int, lang string) string {
 	labelStyled = s.muted().Render(fit(i18n.T(lang, "Timezone", "Zeitzone"), lw-1))
 	tzValue := s.text().Render(m.state.Timezone)
 	if m.serverFocus == 1 {
-		marker = s.accentBold().Render("> ")
+		marker = s.marker()
 		labelStyled = s.accentBold().Render(fit(i18n.T(lang, "Timezone", "Zeitzone"), lw-1))
 		tzValue = s.accent().Render(m.state.Timezone) + s.muted().Render("  [Enter]")
 	}
@@ -515,7 +518,7 @@ func (m *OnboardingModel) serverBody(innerW, innerH int, lang string) string {
 		labelStyled = s.muted().Render(fit(row.label, lw-1))
 		valStyled := s.text().Render(row.value)
 		if m.serverFocus == row.idx {
-			marker = s.accentBold().Render("> ")
+			marker = s.marker()
 			labelStyled = s.accentBold().Render(fit(row.label, lw-1))
 			valStyled = s.accent().Bold(true).Render(row.value)
 		}
@@ -594,7 +597,7 @@ func (m *OnboardingModel) completeLines(innerW int, lang string) []string {
 		if !m.cfg.Interface.Animations {
 			spinner = "|"
 		}
-		lines = append(lines, s.accentBold().Render("  "+spinner+" "+i18n.T(lang, "Saving settings and applying system configuration...", "Einstellungen werden gespeichert und Systemkonfiguration wird angewendet...")))
+		lines = append(lines, "  "+s.sectionLabel(spinner+" "+i18n.T(lang, "Saving settings and applying system configuration...", "Einstellungen werden gespeichert und Systemkonfiguration wird angewendet...")))
 		return lines
 	}
 	if m.completeErr != "" {

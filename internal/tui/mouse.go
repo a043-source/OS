@@ -2,149 +2,22 @@ package tui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
-// Mouse and pointer handling for the onboarding wizard, the main interface
-// and the error screen.
+// Mouse handling for the onboarding wizard, the main interface and the error
+// screen.
 //
-// The program enables terminal mouse reporting (SGR 1006, all motion) in
-// main(). The terminal then sends clicks and pointer movement as cell
-// coordinates. The app draws its own pointer: a small white ball (●) placed
-// over the cell under the pointer. Bubble Tea hides the terminal cursor in
-// the alternate screen, so the ball is the only visible pointer inside the
-// interface.
-//
-// A plain Linux text console (TERM=linux on tty1) does not send mouse escape
-// sequences. There the program reads the mouse directly from /dev/input/mice
-// (see console_mouse.go) and feeds the same mouse events into the interface,
-// so the ball and clicks also work on the real PC console. Terminals with
-// mouse reporting (SSH client, xterm, Konsole, Windows Terminal, ...) use the
-// terminal mouse protocol as before.
-
-// mouseState keeps the last pointer cell. The zero value means "pointer
-// unknown": no ball is drawn until the terminal reports the pointer once.
-type mouseState struct {
-	x, y    int
-	visible bool
-}
-
-// pointerBall returns the styled white ball glyph for the pointer.
-func (s Styles) pointerBall() string {
-	return lipgloss.NewStyle().Foreground(color("#FFFFFF")).Background(color("#000000")).Bold(true).Render("●")
-}
-
-// overlayPointer puts the pointer ball into the rendered screen lines at the
-// pointer cell. lines are the full visible screen rows in order. Exactly one
-// cell is replaced; every other cell stays as rendered.
-func overlayPointer(lines []string, mouse mouseState, w, h int) []string {
-	if !mouse.visible || w < 1 || h < 1 {
-		return lines
-	}
-	x, y := mouse.x, mouse.y
-	if x < 0 || y < 0 || x >= w || y >= h || y >= len(lines) {
-		return lines
-	}
-	// The ball is a single white cell with a black background so it stays
-	// visible on dark and light panels.
-	ball := "\x1b[0;1;97;40m●\x1b[0m"
-	lines[y] = overlayCellANSI(lines[y], x, ball)
-	return lines
-}
-
-// firstPlainCell returns the byte offset in s of the cell at cell index idx,
-// skipping ANSI escape sequences. It returns -1 when idx is past the end.
-func firstPlainCell(s string, idx int) int {
-	cell := 0
-	for i := 0; i < len(s); {
-		if s[i] == 0x1b {
-			i = skipANSI(s, i)
-			continue
-		}
-		if cell == idx {
-			return i
-		}
-		_, size := runeAt(s, i)
-		i += size
-		cell++
-	}
-	return -1
-}
-
-// skipANSI returns the index after the escape sequence starting at i.
-func skipANSI(s string, i int) int {
-	if i+1 >= len(s) {
-		return len(s)
-	}
-	if s[i+1] == '[' {
-		j := i + 2
-		for j < len(s) {
-			c := s[j]
-			if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
-				return j + 1
-			}
-			j++
-		}
-		return len(s)
-	}
-	if s[i+1] == ']' {
-		j := i + 2
-		for j < len(s) {
-			if s[j] == 0x07 {
-				return j + 1
-			}
-			if s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\' {
-				return j + 2
-			}
-			j++
-		}
-		return len(s)
-	}
-	return i + 2
-}
-
-// runeAt decodes one UTF-8 rune at s[i] and returns it with its byte length.
-func runeAt(s string, i int) (rune, int) {
-	c := s[i]
-	if c < 0x80 {
-		return rune(c), 1
-	}
-	for _, r := range s[i:] {
-		size := 1
-		switch {
-		case r < 0x80:
-			size = 1
-		case r < 0x800:
-			size = 2
-		case r < 0x10000:
-			size = 3
-		default:
-			size = 4
-		}
-		return r, size
-	}
-	return rune(c), 1
-}
-
-// overlayCellANSI replaces the cell at cell index x in one rendered line with
-// the styled replacement. It preserves the escape sequences of the line.
-func overlayCellANSI(line string, x int, repl string) string {
-	start := firstPlainCell(line, x)
-	if start < 0 {
-		return line
-	}
-	_, size := runeAt(line, start)
-	return line[:start] + repl + line[start+size:]
-}
+// Clicks and the scroll wheel work with the terminal mouse protocol. The
+// interface does not draw its own pointer or cursor: the terminal shows its
+// normal pointer and the screen stays free of an overlaid marker.
 
 // ---- onboarding mouse ----
 
-// updateOnboardingMouse moves the pointer ball and turns a left click or the
-// wheel into the keyboard action so mouse and keyboard share one code path.
+// updateOnboardingMouse remembers the pointer position and turns a left click
+// or the wheel into the keyboard action so mouse and keyboard share one code
+// path.
 func (m *OnboardingModel) updateOnboardingMouse(msg tea.MouseMsg) tea.Cmd {
 	ev := tea.MouseEvent(msg)
-	m.mouse.x, m.mouse.y = ev.X, ev.Y
-	m.mouse.visible = true
 	if m.anyBusy() {
 		return nil
 	}
@@ -163,12 +36,11 @@ func (m *OnboardingModel) updateOnboardingMouse(msg tea.MouseMsg) tea.Cmd {
 
 // ---- main interface mouse ----
 
-// updateMainMouse moves the pointer ball and turns clicks, wheel and release
-// into keyboard actions so mouse and keyboard always share one code path.
+// updateMainMouse remembers the pointer position and turns clicks, wheel and
+// release into keyboard actions so mouse and keyboard always share one code
+// path.
 func (m *MainModel) updateMainMouse(msg tea.MouseMsg) tea.Cmd {
 	ev := tea.MouseEvent(msg)
-	m.mouse.x, m.mouse.y = ev.X, ev.Y
-	m.mouse.visible = true
 
 	switch ev.Button {
 	case tea.MouseButtonWheelUp:
@@ -387,18 +259,19 @@ func (m *MainModel) clickSidebar(y, sw, h int) tea.Cmd {
 	}
 	bodyH := h - 4
 	innerH := bodyH - 2
-	// row 0 = top border, row 1 = first item
+	// row 0 = top border, row 1 = first content row
 	row := br - 1
 	if row < 0 || row >= innerH {
 		return nil
 	}
 	items := m.menuItems()
-	start := windowStart(len(items), innerH, m.menuIdx)
+	rows := sidebarRows(items, m.cfg.System.Language)
+	start := windowStart(len(rows), innerH, sidebarSelectedRow(rows, m.menuIdx))
 	idx := start + row
-	if idx < 0 || idx >= len(items) {
+	if idx < 0 || idx >= len(rows) || rows[idx].item < 0 {
 		return nil
 	}
-	m.menuIdx = idx
+	m.menuIdx = rows[idx].item
 	m.syncPreview()
 	return m.updateMenuKey(tea.KeyMsg{Type: tea.KeyEnter})
 }

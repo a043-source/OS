@@ -173,59 +173,98 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 			if m.cfg.Interface.Animations {
 				spinner = spinnerFrame(m.frame)
 			}
-			lines = append(lines, s.accentBold().Render("  "+spinner+" "+i18n.T(lang, "Collecting real system statistics...", "Echte Systemstatistiken werden gesammelt...")))
+			lines = append(lines, "  "+s.sectionLabel(spinner+" "+i18n.T(lang, "Collecting real system statistics...", "Echte Systemstatistiken werden gesammelt...")))
 		}
 		return strings.Join(lines, "\n")
 	}
 	snap := m.snap
 	var lines []string
-	hostLine := "  " + s.bold().Render(snap.Hostname) + "  " + s.muted().Render(snap.OSName)
-	lines = append(lines, hostLine, "")
+	lines = append(lines, "  "+s.accentBold().Render(snap.Hostname)+"  "+s.muted().Render(snap.OSName), "")
 
-	metric := func(label, value string, pct float64, colorHex string) {
-		pctText := fmt.Sprintf("%4.0f%%", pct)
-		maxValueW := w - 2 - 13 - 1 - 5 - 1
-		if maxValueW < 4 {
-			maxValueW = 4
-		}
-		value = truncate(value, maxValueW)
-		gap := w - 2 - 13 - ansi.StringWidth(value) - ansi.StringWidth(pctText)
-		if gap < 1 {
-			gap = 1
-		}
-		lines = append(lines, "  "+s.muted().Render(fit(label, 13))+s.text().Render(value)+strings.Repeat(" ", gap)+s.bold().Render(pctText))
-		barW := w - 4
-		if barW < 8 {
-			barW = 8
-		}
-		if barW > 40 {
-			barW = 40
-		}
-		lines = append(lines, "  "+s.bar(pct, barW, colorHex))
-	}
-
+	// Metric cards: CPU, memory and disk in a responsive row. On narrow
+	// panels they stack as full-width bars.
 	coresLabel := i18n.T(lang, "cores", "Kerne")
 	if snap.CPUCores == 1 {
 		coresLabel = i18n.T(lang, "core", "Kern")
 	}
-	metric(i18n.T(lang, "CPU usage", "CPU-Auslastung"), fmt.Sprintf("%d %s", snap.CPUCores, coresLabel), snap.CPUPercent, pctColorHex(snap.CPUPercent, 85, 95, s))
-	metric(i18n.T(lang, "Memory", "Arbeitsspeicher"), fmt.Sprintf("%s / %s", formatBytes(snap.Memory.UsedBytes), formatBytes(snap.Memory.TotalBytes)), snap.Memory.UsedPercent, pctColorHex(snap.Memory.UsedPercent, 85, 95, s))
+	metrics := []metricCard{
+		{label: i18n.T(lang, "CPU usage", "CPU-Auslastung"), value: fmt.Sprintf("%d %s", snap.CPUCores, coresLabel), pct: snap.CPUPercent, colorHex: pctColorHex(snap.CPUPercent, 85, 95, s)},
+		{label: i18n.T(lang, "Memory", "Arbeitsspeicher"), value: fmt.Sprintf("%s / %s", formatBytes(snap.Memory.UsedBytes), formatBytes(snap.Memory.TotalBytes)), pct: snap.Memory.UsedPercent, colorHex: pctColorHex(snap.Memory.UsedPercent, 85, 95, s)},
+	}
 	root := snap.RootFilesystem
 	if root.TotalBytes > 0 {
-		metric(i18n.T(lang, "Disk /", "Festplatte /"), fmt.Sprintf("%s / %s", formatBytes(root.UsedBytes), formatBytes(root.TotalBytes)), root.UsedPercent, pctColorHex(root.UsedPercent, float64(m.cfg.Storage.WarnThresholdPercent), float64(m.cfg.Storage.CriticalThresholdPercent), s))
+		metrics = append(metrics, metricCard{label: i18n.T(lang, "Disk /", "Festplatte /"), value: fmt.Sprintf("%s / %s", formatBytes(root.UsedBytes), formatBytes(root.TotalBytes)), pct: root.UsedPercent, colorHex: pctColorHex(root.UsedPercent, float64(m.cfg.Storage.WarnThresholdPercent), float64(m.cfg.Storage.CriticalThresholdPercent), s)})
 	} else {
-		lines = append(lines, "  "+s.muted().Render(fit(i18n.T(lang, "Disk /", "Festplatte /"), 13))+s.warning().Render(i18n.T(lang, "not available", "nicht verfügbar")))
-		lines = append(lines, "")
+		metrics = append(metrics, metricCard{label: i18n.T(lang, "Disk /", "Festplatte /"), value: i18n.T(lang, "not available", "nicht verfügbar"), muted: true, colorHex: s.T.Border})
 	}
 
-	divW := w - 4
-	if divW > 40 {
-		divW = 40
+	contentW := w - 2
+	if contentW < 1 {
+		contentW = 1
 	}
-	if divW < 8 {
-		divW = 8
+	const cardGap = 2
+	if contentW >= 56 {
+		n := len(metrics)
+		avail := contentW - cardGap*(n-1)
+		baseW := avail / n
+		rem := avail - baseW*n
+		cards := make([][]string, n)
+		for i, mt := range metrics {
+			cw := baseW
+			if i < rem {
+				cw++
+			}
+			cards[i] = s.metricCardLines(mt, cw)
+		}
+		gapSpace := s.onSurface().Render(strings.Repeat(" ", cardGap))
+		for row := 0; row < 3; row++ {
+			var b strings.Builder
+			b.WriteString(s.onSurface().Render("  "))
+			for i := 0; i < n; i++ {
+				if i > 0 {
+					b.WriteString(gapSpace)
+				}
+				b.WriteString(cards[i][row])
+			}
+			lines = append(lines, b.String())
+		}
+	} else {
+		for _, mt := range metrics {
+			pctText := ""
+			if !mt.muted {
+				pctText = fmt.Sprintf("%4.0f%%", mt.pct)
+			}
+			maxValueW := w - 2 - 13 - 1 - 5 - 1
+			if maxValueW < 4 {
+				maxValueW = 4
+			}
+			value := truncate(mt.value, maxValueW)
+			gap := w - 2 - 13 - ansi.StringWidth(value) - ansi.StringWidth(pctText)
+			if gap < 1 {
+				gap = 1
+			}
+			valueStyle := s.text()
+			if mt.muted {
+				valueStyle = s.muted()
+			}
+			line := "  " + s.muted().Render(fit(mt.label, 13)) + valueStyle.Render(value) + strings.Repeat(" ", gap)
+			if pctText != "" {
+				line += s.bold().Render(pctText)
+			}
+			lines = append(lines, line)
+			barW := w - 4
+			if barW < 8 {
+				barW = 8
+			}
+			if barW > 44 {
+				barW = 44
+			}
+			lines = append(lines, "  "+s.bar(mt.pct, barW, mt.colorHex))
+		}
 	}
-	lines = append(lines, "", "  "+s.borderChar(strings.Repeat("─", divW)))
+
+	// System status: network and a compact two-column info grid.
+	lines = append(lines, "", "  "+s.sectionLabel(i18n.T(lang, "System status", "Systemstatus")), "")
 	netStyle := s.text()
 	netValue := m.networkStatusSummary(lang)
 	if m.ifacesErr != nil {
@@ -244,7 +283,6 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 			lines = append(lines, "  "+l)
 		}
 	}
-	lines = append(lines, kvLines(i18n.T(lang, "Uptime", "Laufzeit"), formatUptime(snap.Uptime), 13, w, s)...)
 
 	moduleValue := i18n.T(lang, "None installed", "Keine installiert")
 	if len(m.modules) > 0 {
@@ -253,9 +291,33 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 	if len(m.moduleIssues) > 0 {
 		moduleValue += fmt.Sprintf(i18n.T(lang, ", %d invalid manifest(s)", ", %d ungültige Manifeste"), len(m.moduleIssues))
 	}
-	lines = append(lines, kvLines(i18n.T(lang, "Modules", "Module"), moduleValue, 13, w, s)...)
-	lines = append(lines, kvLines(i18n.T(lang, "Load average", "Systemlast"), fmt.Sprintf("%.2f  %.2f  %.2f", snap.Load1, snap.Load5, snap.Load15), 13, w, s)...)
-	lines = append(lines, "", s.muted().Render("  "+i18n.T(lang, "Updated ", "Aktualisiert ")+snap.CollectedAt.In(m.loc).Format("15:04:05")+fmt.Sprintf(i18n.T(lang, "  -  refreshes every %ds", "  -  Aktualisierung alle %ds"), m.cfg.Interface.RefreshIntervalSeconds)))
+	updated := snap.CollectedAt.In(m.loc).Format("15:04:05") + fmt.Sprintf(i18n.T(lang, "  ·  every %ds", "  ·  alle %ds"), m.cfg.Interface.RefreshIntervalSeconds)
+	load := fmt.Sprintf("%.2f  %.2f  %.2f", snap.Load1, snap.Load5, snap.Load15)
+
+	colGap := 4
+	colW := (w - 2 - colGap) / 2
+	rightW := w - 2 - colGap - colW
+	if colW < 10 {
+		colW = 10
+	}
+	if rightW < 10 {
+		rightW = 10
+	}
+	gridGap := s.onSurface().Render(strings.Repeat(" ", colGap))
+	gridRow := func(l1, v1, l2, v2 string) []string {
+		a1, a2 := s.infoCell(l1, v1, colW)
+		b1, b2 := s.infoCell(l2, v2, rightW)
+		indent := s.onSurface().Render("  ")
+		return []string{indent + a1 + gridGap + b1, indent + a2 + gridGap + b2}
+	}
+	lines = append(lines, "")
+	lines = append(lines, gridRow(
+		i18n.T(lang, "Uptime", "Laufzeit"), formatUptime(snap.Uptime),
+		i18n.T(lang, "Modules", "Module"), moduleValue)...)
+	lines = append(lines, "")
+	lines = append(lines, gridRow(
+		i18n.T(lang, "Load average", "Systemlast"), load,
+		i18n.T(lang, "Updated", "Aktualisiert"), updated)...)
 
 	offset := 0
 	if !preview {

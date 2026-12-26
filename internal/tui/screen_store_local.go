@@ -103,7 +103,7 @@ type localInstallMsg struct {
 
 func (m *MainModel) newLocalTextInput(width int) textinput.Model {
 	ti := textinput.New()
-	ti.Prompt = "> "
+	ti.Prompt = "▌ "
 	ti.CharLimit = 64
 	ti.Width = width
 	ti.PromptStyle = lipgloss.NewStyle().Foreground(color(m.styles.T.Accent)).Bold(true)
@@ -711,7 +711,7 @@ func (m *MainModel) renderLocalBrowser(w, h int, preview bool, lang string) stri
 			if !m.cfg.Interface.Animations || preview {
 				sp = spinnerFrame(-1)
 			}
-			lines = append(lines, "  "+s.accentBold().Render(sp+" "+i18n.T(lang, "Looking for USB drives...", "Suche nach USB-Sticks...")))
+			lines = append(lines, "  "+s.sectionLabel(sp+" "+i18n.T(lang, "Looking for USB drives...", "Suche nach USB-Sticks...")))
 		}
 		msgs()
 		if len(m.local.places) == 0 {
@@ -811,7 +811,7 @@ func (m *MainModel) renderLocalBrowser(w, h int, preview bool, lang string) stri
 			inputW = 48
 		}
 		m.local.searchInput.Width = inputW
-		lines = append(lines, "  "+s.accentBold().Render(i18n.T(lang, "File name contains", "Dateiname enthält")))
+		lines = append(lines, "  "+s.sectionLabel(i18n.T(lang, "File name contains", "Dateiname enthält")))
 		lines = append(lines, "  "+m.local.searchInput.View())
 		lines = append(lines, "")
 		for _, l := range wrapText(i18n.T(lang, "Type part of the file name and press Enter. Leave the field empty to list every ISO file in this folder and its subfolders.", "Tippe einen Teil des Dateinamens und drücke Enter. Lass das Feld leer, um alle ISO-Dateien in diesem Ordner und seinen Unterordnern anzuzeigen."), w-6) {
@@ -826,7 +826,7 @@ func (m *MainModel) renderLocalBrowser(w, h int, preview bool, lang string) stri
 			if !m.cfg.Interface.Animations || preview {
 				sp = spinnerFrame(-1)
 			}
-			lines = append(lines, "  "+s.accentBold().Render(sp+" "+i18n.T(lang, "Searching for ISO files...", "Suche nach ISO-Dateien...")))
+			lines = append(lines, "  "+s.sectionLabel(sp+" "+i18n.T(lang, "Searching for ISO files...", "Suche nach ISO-Dateien...")))
 			return strings.Join(sliceForView(lines, h, 0), "\n")
 		}
 		summary := fmt.Sprintf(i18n.T(lang, "%d ISO file(s) found in %s", "%d ISO-Datei(en) gefunden in %s"), len(m.local.results), truncate(m.local.searchLabel, w-32))
@@ -934,7 +934,7 @@ func (m *MainModel) storeLocalOverlay(w, bodyH int, lang string) (string, bool) 
 		lines = append(lines, s.muted().Render(l))
 	}
 	lines = append(lines, "")
-	lines = append(lines, "  "+s.accentBold().Render(i18n.T(lang, "Module name (for example HomeAssistant)", "Modulname (zum Beispiel HomeAssistant)")))
+	lines = append(lines, "  "+s.sectionLabel(i18n.T(lang, "Module name (for example HomeAssistant)", "Modulname (zum Beispiel HomeAssistant)")))
 	lines = append(lines, "  "+m.local.nameInput.View())
 	if m.local.nameErr != "" {
 		lines = append(lines, "")

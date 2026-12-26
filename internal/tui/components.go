@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"oldpc2cloud/internal/i18n"
 	"oldpc2cloud/internal/network"
@@ -84,12 +85,13 @@ func (s Styles) panel(title, body string, width, height int) string {
 		maxTitleW = 0
 	}
 	plainTitle = truncate(plainTitle, maxTitleW)
-	titleW := ansi.StringWidth(plainTitle)
-	fill := innerW - 3 - titleW
+	titleText := "▌ " + plainTitle + " "
+	titleW := ansi.StringWidth(titleText)
+	fill := innerW - 1 - titleW
 	if fill < 0 {
 		fill = 0
 	}
-	top := topLeft + border + s.accentBold().Render(" "+plainTitle+" ") + s.borderChar(strings.Repeat("─", fill)) + topRight
+	top := topLeft + border + s.accentBold().Render(titleText) + s.borderChar(strings.Repeat("─", fill)) + topRight
 	if ansi.StringWidth(top) < width {
 		top += s.borderChar(strings.Repeat("─", width-ansi.StringWidth(top)-1)) + topRight
 	}
@@ -198,13 +200,17 @@ func (s Styles) dialog(title, body string, width, height int) string {
 	return strings.Join(out, "\n")
 }
 
-// bar renders a fixed-width usage bar with filled and empty cells.
+// bar renders a fixed-width usage bar with filled and empty cells on the panel
+// surface.
 func (s Styles) bar(percent float64, width int, fillHex string) string {
+	return s.barOn(percent, width, fillHex, s.T.Surface)
+}
+
+// barOn renders a usage bar on a specific background color, for example on a
+// dashboard card.
+func (s Styles) barOn(percent float64, width int, fillHex, bgHex string) string {
 	if width < 1 {
 		return ""
-	}
-	if width > 60 {
-		width = 60
 	}
 	if percent < 0 {
 		percent = 0
@@ -216,8 +222,9 @@ func (s Styles) bar(percent float64, width int, fillHex string) string {
 	if filled > width {
 		filled = width
 	}
-	fill := s.surfaceBg().Foreground(color(colorOr(fillHex, s.T.Accent))).Render(strings.Repeat("█", filled))
-	rest := s.surfaceBg().Foreground(color(colorOr(s.T.Border, s.T.Border))).Render(strings.Repeat("░", width-filled))
+	bg := lipgloss.NewStyle().Background(color(bgHex))
+	fill := bg.Foreground(color(colorOr(fillHex, s.T.Accent))).Render(strings.Repeat("█", filled))
+	rest := bg.Foreground(color(s.T.Border)).Render(strings.Repeat("░", width-filled))
 	return fill + rest
 }
 
@@ -226,6 +233,68 @@ func colorOr(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// metricCard is one dashboard KPI card: a label, a value, a percentage and the
+// bar color.
+type metricCard struct {
+	label    string
+	value    string
+	pct      float64
+	colorHex string
+	muted    bool
+}
+
+// metricCardLines renders a three-line card of exactly width cells on the
+// elevated surface: label with percentage, value and usage bar.
+func (s Styles) metricCardLines(c metricCard, width int) []string {
+	inner := width - 2
+	if inner < 4 {
+		inner = 4
+	}
+	base := s.onElevated()
+	pad := func(n int) string {
+		if n <= 0 {
+			return ""
+		}
+		return base.Render(strings.Repeat(" ", n))
+	}
+	labelStyle := base.Foreground(color(s.T.Muted)).Bold(true)
+	pctHex := c.colorHex
+	if c.muted {
+		pctHex = s.T.Muted
+	}
+	pctStyle := base.Foreground(color(pctHex)).Bold(true)
+	pctText := ""
+	if !c.muted {
+		pctText = fmt.Sprintf("%.0f%%", c.pct)
+	}
+	labelW := inner - ansi.StringWidth(pctText)
+	if labelW < 1 {
+		labelW = inner
+	}
+	label := truncate(c.label, labelW)
+	gap := inner - ansi.StringWidth(label) - ansi.StringWidth(pctText)
+	if gap < 0 {
+		gap = 0
+	}
+	line1 := base.Render(" ") + labelStyle.Render(label) + pad(gap) + pctStyle.Render(pctText) + base.Render(" ")
+	valStyle := base.Foreground(color(s.T.Text))
+	if c.muted {
+		valStyle = base.Foreground(color(s.T.Muted))
+	}
+	val := truncate(c.value, inner)
+	line2 := base.Render(" ") + valStyle.Render(val) + pad(inner-ansi.StringWidth(val)) + base.Render(" ")
+	line3 := base.Render(" ") + s.barOn(c.pct, inner, c.colorHex, s.T.Elevated) + base.Render(" ")
+	return []string{line1, line2, line3}
+}
+
+// infoCell renders a label and value cell padded to width for two-column info
+// grids.
+func (s Styles) infoCell(label, value string, width int) (string, string) {
+	l := lipgloss.NewStyle().Foreground(color(s.T.Muted)).Bold(true).Render(label)
+	v := s.text().Render(truncate(value, width))
+	return fit(l, width), fit(v, width)
 }
 
 // keyHints renders footer hints. Each hint is "key|label".

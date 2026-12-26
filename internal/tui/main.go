@@ -120,8 +120,6 @@ type MainModel struct {
 	upd   updatesState
 	usr   usersState
 	local localState
-
-	mouse mouseState
 }
 
 func loadLocation(tz string) *time.Location {
@@ -791,7 +789,7 @@ func (m *MainModel) View(w, h int) string {
 	bodyH := bodyHeight(h)
 
 	header := m.viewHeader(w, lang)
-	footer := s.screenLine(" "+m.footerHints(lang), w)
+	footer := s.footerBar(m.footerHints(lang), w)
 
 	var bodyLines []string
 	switch {
@@ -850,13 +848,12 @@ func (m *MainModel) View(w, h int) string {
 	} else if len(lines) > h {
 		lines = lines[:h]
 	}
-	lines = overlayPointer(lines, m.mouse, w, h)
 	return strings.Join(lines, "\n")
 }
 
 func (m *MainModel) viewHeader(w int, lang string) string {
 	s := m.styles
-	left := s.pill("OLDPC2CLOUD") + " " + s.muted().Render(m.cfg.System.Hostname)
+	left := s.pill("OLDPC2CLOUD") + " " + s.bold().Render(m.cfg.System.Hostname)
 	if m.cfg.Interface.Animations {
 		left += " " + s.pulseGlyph("·", m.frame*4)
 	}
@@ -868,32 +865,102 @@ func (m *MainModel) viewHeader(w int, lang string) string {
 			cpu = fmt.Sprintf("%.0f%%", m.snap.CPUPercent)
 			ram = fmt.Sprintf("%.0f%%", m.snap.Memory.UsedPercent)
 		}
-		rightParts = append(rightParts, s.muted().Render("CPU ")+s.accent().Render(cpu)+s.muted().Render("  RAM ")+s.accent().Render(ram))
+		rightParts = append(rightParts, s.statChip("CPU", cpu), s.statChip("RAM", ram))
 	}
 	if m.cfg.Interface.ShowClock {
 		clock := m.now.In(m.loc).Format("2006-01-02 15:04:05")
 		rightParts = append(rightParts, s.bold().Render(clock))
 	}
-	right := strings.Join(rightParts, s.muted().Render("  |  "))
+	right := strings.Join(rightParts, " ")
 	return s.topBar(left, right, w)
+}
+
+// sidebarRow is one line of the sidebar: either a group heading, a blank
+// spacer or a menu item with its index in menuItems().
+type sidebarRow struct {
+	heading string
+	item    int
+}
+
+// sidebarRows builds the grouped sidebar layout. Menu items keep their order
+// and indices; headings and spacers only add visual structure.
+func sidebarRows(items []menuItem, lang string) []sidebarRow {
+	groupOf := func(it menuItem) string {
+		switch it.target {
+		case targetDashboard, targetAppStore, targetModules:
+			return "overview"
+		case targetNetwork, targetStorage, targetSystem, targetSettings, targetUsers:
+			return "server"
+		case targetModule:
+			return "modules"
+		default:
+			return "system"
+		}
+	}
+	labels := map[string]string{
+		"overview": i18n.T(lang, "OVERVIEW", "ÜBERSICHT"),
+		"server":   i18n.T(lang, "SERVER", "SERVER"),
+		"modules":  i18n.T(lang, "MODULES", "MODULE"),
+		"system":   i18n.T(lang, "SYSTEM", "SYSTEM"),
+	}
+	order := []string{"overview", "server", "modules", "system"}
+	var rows []sidebarRow
+	for _, group := range order {
+		started := false
+		for idx, it := range items {
+			if groupOf(it) != group {
+				continue
+			}
+			if !started {
+				if len(rows) > 0 {
+					rows = append(rows, sidebarRow{item: -1})
+				}
+				rows = append(rows, sidebarRow{heading: labels[group], item: -1})
+				started = true
+			}
+			rows = append(rows, sidebarRow{item: idx})
+		}
+	}
+	return rows
+}
+
+// sidebarSelectedRow returns the row index of the selected menu item.
+func sidebarSelectedRow(rows []sidebarRow, menuIdx int) int {
+	for i, row := range rows {
+		if row.item == menuIdx {
+			return i
+		}
+	}
+	return 0
 }
 
 func (m *MainModel) viewSidebar(width, height int, lang string) string {
 	s := m.styles
 	items := m.menuItems()
+	rows := sidebarRows(items, lang)
 	innerW := width - 2
 	innerH := height - 2
 	if innerH < 1 {
 		innerH = 1
 	}
-	start := windowStart(len(items), innerH, m.menuIdx)
+	start := windowStart(len(rows), innerH, sidebarSelectedRow(rows, m.menuIdx))
 	var lines []string
-	for i := start; i < len(items) && i < start+innerH; i++ {
-		selected := i == m.menuIdx
+	for i := start; i < len(rows) && i < start+innerH; i++ {
+		row := rows[i]
+		if row.item < 0 {
+			if row.heading == "" {
+				lines = append(lines, "")
+			} else {
+				lines = append(lines, fit(s.sidebarHeading(row.heading), innerW))
+			}
+			continue
+		}
+		selected := row.item == m.menuIdx
+		label := items[row.item].label
 		if selected && m.focusContent {
-			lines = append(lines, s.selectedSoft(fit("> "+items[i].label, innerW)))
+			lines = append(lines, s.optionSoft(label, innerW))
 		} else {
-			lines = append(lines, s.option(items[i].label, selected, true, innerW))
+			lines = append(lines, s.option(label, selected, true, innerW))
 		}
 	}
 	return s.panel(i18n.T(lang, "Menu", "Menü"), strings.Join(lines, "\n"), width, height)
