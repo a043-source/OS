@@ -19,19 +19,15 @@ direkt in eine Text-Oberfläche. Es gibt keine GUI.
 
 ## ISO-Module (virtuelle Maschinen)
 
-Normale ISO-Abbilder wie **Home Assistant OS** laufen als Modul in einer
-virtuellen Maschine.
+Normale ISO-Abbilder anderweitiger Software laufen als Modul in einer virtuellen Maschine.
 
-  1. ISO herunterladen und auf einen USB-Stick kopieren, zum Beispiel in den
-     Hauptordner.
+  1. ISO herunterladen und auf einen USB-Stick kopieren
   2. USB-Stick einstecken. OldPC2Cloud hängt den Stick automatisch nur lesend
      ein und öffnet den Dateimanager. Alternativ: **App Store** öffnen und
      **L** drücken. ISO-Dateien ohne USB-Stick in den Ordner
      `/var/lib/oldpc2cloud/import` legen; er erscheint als **Lokale Dateien**.
-  3. Ordner und ISO auswählen (Dateien werden gesucht und in Unterordnern
-     gefunden).
-  4. Modulnamen eingeben, zum Beispiel `HomeAssistant`. Die ID wird
-     `homeassistant`.
+  3. Ordner und ISO auswählen
+  4. Modulnamen eingeben
   5. OldPC2Cloud kopiert die ISO ins Modul, legt das Modul an und zeigt die
      normale Modulseite mit Start, Stopp, Neustart, Logs, Konfiguration und
      Deinstallieren.
@@ -39,22 +35,7 @@ virtuellen Maschine.
 textkonsole der VM. **Strg+]** beendet die Konsole und führt zurück zur
 Oberfläche.
 
-Das **Home Assistant Installer-ISO** (`hai-live-haos-*.iso`, die normale
-Home-Assistant-OS-ISO) enthält das fertige HAOS-Festplatten-Abbild. Beim
-Anlegen des Moduls schreibt OldPC2Cloud dieses Abbild automatisch auf die
-virtuelle Festplatte; der Text-Installer des ISO wäre in der Text-Oberfläche
-nicht bedienbar. **Start service** bootet die VM dann direkt in Home Assistant
-OS. Der erste Start dauert einige Minuten, bis Home Assistant im Browser
-erreichbar ist. Die Modulseite zeigt vor dem Start ISO, RAM, CPUs, Festplatte,
-Netzwerk und Web-Oberfläche an.
-
-**View (VM-Konsole)** öffnet die serielle Textkonsole der VM. **Strg+]** beendet
-die Konsole und führt zurück zur Oberfläche. Home Assistant OS zeigt dort
-Bootmeldungen und dann `haos login:`. Als `root` anmelden (kein Passwort) und
-`ha` eingeben für die Home-Assistant-CLI. Eingerichtet wird Home Assistant im
-Browser unter der angezeigten Web-Adresse (Standard: Port `8123`).
-
-Andere ISOs starten als CD-ROM von der ISO. Auf der seriellen Konsole sind sie
+ISOs starten als CD-ROM von der ISO. Auf der seriellen Konsole sind sie
 nur bedienbar, wenn ihr Installer eine Textkonsole auf `ttyS0` anbietet.
 Installer, die ausschließlich eine grafische Oberfläche auf dem Bildschirm
 nutzen, können in der Text-Oberfläche nicht bedient werden.
@@ -97,17 +78,13 @@ wird über die SHA-256-Prüfsumme aus dem Release geprüft.
 
   - **Vom USB-Stick gestartet:** OldPC2Cloud wird auf die interne Festplatte
     installiert (GPT mit BIOS-Boot-Partition, EFI-Partition, Slot A und
-    Datenpartition, GRUB für BIOS und UEFI). Danach zeigt der Bildschirm: Zieh
-    den USB-Stick ab und drücke Enter. Erst dann startet der PC neu und lädt
-    von der internen Festplatte. Alle Daten auf der internen Festplatte werden
-    dabei gelöscht. Gespeicherte Einstellungen und Daten vom USB-Stick werden
-    übernommen.
+    Datenpartition, GRUB für BIOS und UEFI)
   - **Von der internen Festplatte gestartet:** Das Update kommt in den freien
     Slot (A/B). Beim Neustart lädt GRUB die neue Version. Erreicht sie die
     Oberfläche nicht, nimmt GRUB beim nächsten Start automatisch wieder den
     alten Slot.
   - Unter **Einstellungen → Aktualisierungen** kannst du automatische Updates
-    abschalten und das GitHub-Repository ändern. Mit ausgeschalteten
+    abschalten. Mit ausgeschalteten
     automatischen Updates startet Enter im Update-Menü den ganzen Ablauf.
 
 ## Benutzerverwaltung
@@ -120,8 +97,8 @@ bestimmst pro Benutzer, welche installierten Module er nutzen darf.
     nicht eingeschränkt werden.
   - Neue Benutzer sind normale Benutzer (`user`) und starten ohne Modulzugriff.
     Die erlaubten Module werden einzeln ein- und ausgeschaltet.
-  - Passwörter werden nur als bcrypt-Hash gespeichert, nie im Klartext.
-
+  - Passwörter werden nur als bcrypt-Hash gespeichert.
+  
 ### Gemeinsame Liste für Module
 
 Alle Module lesen dieselbe Datei:
