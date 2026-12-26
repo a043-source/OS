@@ -70,9 +70,18 @@ Options: `--check`, `--install-deps`, `--clean`, `--keep-work`, `--vm`,
 `deps` (install host packages and check), `app` (build the Go binary), `config`
 (prepare `lb config` and stage files), `bootstrap` (`lb bootstrap`), `chroot`
 (`lb chroot`), `binary` (`lb binary`) and `verify` (verify the ISO, copy it to
-`dist/` and clean up). The GitHub Actions workflow uses these stages as
-separate job steps, so the Actions run page shows the current step and which
-step failed. Without `--stage`, the script runs the complete build as before.
+`dist/` and clean up). The GitHub Actions workflow runs the build as six
+chained jobs (Build app binary, Prepare live-build config, Download Debian
+base, Build live system, Create and verify ISO, Publish release). The workflow
+graph therefore shows one card per build phase, and every card lists its own
+steps and log. The jobs pass their intermediate results as artifacts: the app
+binary, the tarred live-build configuration, the tarred live-build work
+directory after `bootstrap` and after `chroot`, and the finished ISO. The tar
+archives keep file modes, ownership, symlinks, device nodes and extended
+attributes of the chroot when it moves to a fresh runner. The hand-off
+artifacts expire after one day; a failed stage also uploads its own build log
+for three days. Without `--stage`, the script runs the complete build as
+before.
 
 Environment overrides: `DEBIAN_RELEASE` (default `trixie`), `DEBIAN_MIRROR`,
 `DEBIAN_SECURITY_MIRROR`, `EXTRA_PACKAGES`, `APP_VERSION`, `GO`, `KEEP_WORK`.
@@ -140,8 +149,9 @@ sudo ./build-iso.sh --release bookworm \
    | `/usr/lib/tmpfiles.d/oldpc2cloud.conf` | `systemd/oldpc2cloud.tmpfiles.conf` |
 
 6. Run `lb build`, logging to `build/iso-build.log`. In GitHub Actions this is
-   split into the visible steps `lb bootstrap` (Debian base system),
-   `lb chroot` (packages and live system) and `lb binary` (ISO image).
+   split into the visible jobs `Download Debian base` (`lb bootstrap`),
+   `Build live system` (`lb chroot`) and `Create and verify ISO` (`lb binary`
+   followed by `verify`).
 7. Verify the resulting image: ISO 9660 format, minimum size, El Torito boot
    entries for both BIOS and UEFI, hybrid MBR/GPT system area. Copy it
    atomically to `dist/oldpc2cloud.iso` and write the SHA-256 file.
