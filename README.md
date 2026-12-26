@@ -248,9 +248,12 @@ Die ISO wird am einfachsten über GitHub Actions gebaut:
 
   1. Projekt auf GitHub hochladen.
   2. Auf GitHub **Actions** öffnen, **Build ISO** wählen und **Run workflow**
-     klicken. Der Bau dauert 15 bis 30 Minuten.
+     klicken. Der Bau dauert 15 bis 30 Minuten. Der Ablaufplan zeigt jede Phase
+     als eigene Karte (App bauen, Konfiguration vorbereiten, Debian-Basis laden,
+     Live-System bauen, ISO erzeugen und prüfen, Release veröffentlichen). Ein
+     Klick auf eine Karte zeigt die Schritte und das Log dieser Phase.
   3. Nach dem Lauf das Artifact **oldpc2cloud-iso** herunterladen. Es enthält
-     `oldpc2cloud.iso`.
+     `oldpc2cloud.iso` und die Prüfsumme `oldpc2cloud.iso.sha256`.
 
 Auf einem Debian- oder Ubuntu-Rechner geht es auch direkt:
 

@@ -1,7 +1,19 @@
-# Builds dist/oldpc2cloud.iso on a GitHub-hosted Linux runner.
+# Builds dist/oldpc2cloud.iso on GitHub-hosted Linux runners.
 #
-# The build runs in a privileged Debian 13 contai ner, the same way as the
-# Dockerfile in the repository root. The ISO is a live image: it boots straight
+# The workflow graph shows one card per build phase. Each job runs the
+# build-iso.sh stages it needs and hands its result to the next job as an
+# artifact:
+#
+#   1. app       builds the Go binary                     -> oldpc2cloud-app
+#   2. config    stages the live-build configuration      -> live-build-config
+#   3. bootstrap downloads the Debian base system         -> live-work-bootstrap
+#   4. chroot    installs packages and builds the system  -> live-work-chroot
+#   5. binary    creates and verifies the ISO             -> oldpc2cloud-iso
+#   6. release   publishes the GitHub Release with the ISO.
+#
+# All jobs run in a Debian 13 container; bootstrap, chroot and binary run
+# privileged, as the Dockerfile in the repository root requires for lb build.
+# The ISO is a live image: it boots straight
 # into OldPC2Cloud. On a USB stick written by Rufus with a persistent partition,
 # setup and settings survive a reboot. The Updates app inside OldPC2Cloud
 # installs the newest release onto the internal disk (first installation from
@@ -9,9 +21,11 @@
 # Every build gets the release tag build-<run number>, which is also written to
 # /usr/share/oldpc2cloud/release.json inside the image.
 #
-# Each build stage is its own step, so the run page shows the current step and
-# which step failed: build tools, app binary, live-build configuration, Debian
-# base system, packages/live system, ISO image, verification.
+# build/live-work is passed between jobs as a tar archive so permissions,
+# ownership, symlinks, device nodes and extended attributes (file capabilities)
+# of the chroot survive the move to a fresh runner. Hand-off artifacts expire
+# after one day, stage failure logs are kept for three days, and the ISO plus
+# the full build log for 14 days.
 name: Build ISO
 
 on:
@@ -24,19 +38,19 @@ on:
 
 permissions:
   contents: write # create the release with ISO
+  actions: read # download intermediate artifacts between jobs
 
 concurrency:
   group: build-iso-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  iso:
-    name: Build OldPC2Cloud ISO
+  app:
+    name: 1. Build app binary
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 20
     container:
       image: debian:trixie
-      options: --privileged
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -50,17 +64,209 @@ jobs:
       - name: Build OldPC2Cloud binary
         run: ./build-iso.sh --stage app
 
+      - name: Upload app binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: oldpc2cloud-app
+          path: build/oldpc2cloud
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  config:
+    name: 2. Prepare live-build config
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: debian:trixie
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          set -eux
+          chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/*.hook.chroot
+          ./build-iso.sh --stage deps
+
+      - name: Download app binary
+        uses: actions/download-artifact@v4
+        with:
+          name: oldpc2cloud-app
+          path: build
+
+      - name: Make app binary executable
+        run: chmod +x build/oldpc2cloud
+
       - name: Prepare live-build configuration
         env:
           RELEASE_TAG: build-${{ github.run_number }}
           RELEASE_COMMIT: ${{ github.sha }}
         run: ./build-iso.sh --stage config
 
+      - name: Pack live-build configuration
+        run: |
+          set -eux
+          tar --numeric-owner --xattrs --xattrs-include='*' -czf build/live-work-config.tar.gz -C build live-work
+
+      - name: Upload live-build configuration
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-build-config
+          path: build/live-work-config.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 1 # already gzip-compressed
+          retention-days: 1
+
+  bootstrap:
+    name: 3. Download Debian base
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          set -eux
+          chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/*.hook.chroot
+          ./build-iso.sh --stage deps
+
+      - name: Download live-build configuration
+        uses: actions/download-artifact@v4
+        with:
+          name: live-build-config
+          path: build
+
+      - name: Unpack live-build configuration
+        run: |
+          set -eux
+          tar --numeric-owner --xattrs --xattrs-include='*' -xzpf build/live-work-config.tar.gz -C build
+          rm -f build/live-work-config.tar.gz
+
       - name: Download Debian base system
         run: ./build-iso.sh --stage bootstrap
 
+      - name: Upload build log
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: oldpc2cloud-build-log-bootstrap
+          path: build/iso-build.log
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 3
+
+      - name: Pack Debian base system
+        run: |
+          set -eux
+          tar --numeric-owner --xattrs --xattrs-include='*' -czf build/live-work-bootstrap.tar.gz -C build live-work iso-build.log
+
+      - name: Upload Debian base system
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-work-bootstrap
+          path: build/live-work-bootstrap.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 1 # already gzip-compressed
+          retention-days: 1
+
+  chroot:
+    name: 4. Build live system
+    needs: bootstrap
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          set -eux
+          chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/*.hook.chroot
+          ./build-iso.sh --stage deps
+
+      - name: Download Debian base system
+        uses: actions/download-artifact@v4
+        with:
+          name: live-work-bootstrap
+          path: build
+
+      - name: Unpack Debian base system
+        run: |
+          set -eux
+          tar --numeric-owner --xattrs --xattrs-include='*' -xzpf build/live-work-bootstrap.tar.gz -C build
+          rm -f build/live-work-bootstrap.tar.gz
+
       - name: Install packages and build live system
         run: ./build-iso.sh --stage chroot
+
+      - name: Upload build log
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: oldpc2cloud-build-log-chroot
+          path: build/iso-build.log
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 3
+
+      - name: Pack live system
+        run: |
+          set -eux
+          tar --numeric-owner --xattrs --xattrs-include='*' -czf build/live-work-chroot.tar.gz -C build live-work iso-build.log
+
+      - name: Upload live system
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-work-chroot
+          path: build/live-work-chroot.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 1 # already gzip-compressed
+          retention-days: 1
+
+  binary:
+    name: 5. Create and verify ISO
+    needs: chroot
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          set -eux
+          chmod +x build-iso.sh scripts/test-vm.sh build/live-build/hooks/live/*.hook.chroot
+          ./build-iso.sh --stage deps
+
+      - name: Download live system
+        uses: actions/download-artifact@v4
+        with:
+          name: live-work-chroot
+          path: build
+
+      - name: Unpack live system
+        run: |
+          set -eux
+          tar --numeric-owner --xattrs --xattrs-include='*' -xzpf build/live-work-chroot.tar.gz -C build
+          rm -f build/live-work-chroot.tar.gz
 
       - name: Create bootable ISO image
         run: ./build-iso.sh --stage binary
@@ -70,11 +276,13 @@ jobs:
 
       - name: Upload build log
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: oldpc2cloud-build-log
           path: build/iso-build.log
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 14
 
       - name: Upload ISO
@@ -85,7 +293,27 @@ jobs:
             dist/oldpc2cloud.iso
             dist/oldpc2cloud.iso.sha256
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
+
+  release:
+    name: 6. Publish release
+    needs: binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download ISO artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: oldpc2cloud-iso
+          path: dist
+
+      - name: Verify downloaded files
+        run: |
+          set -eux
+          test -s dist/oldpc2cloud.iso
+          test -s dist/oldpc2cloud.iso.sha256
+          (cd dist && sha256sum -c oldpc2cloud.iso.sha256)
 
       - name: Read commit message
         id: meta
