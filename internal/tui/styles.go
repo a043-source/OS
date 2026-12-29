@@ -33,11 +33,13 @@ type Theme struct {
 // to recognize, regardless of the selected theme and accent color.
 const dangerRed = "#DC2626"
 
+// defaultTheme is the neutral black-and-white dark palette: black surfaces
+// with white text. Only the status colors add color.
 func defaultTheme() Theme {
 	return Theme{
-		Name: "dark", Background: "#0B1017", Surface: "#111823", Elevated: "#1B2635",
-		Border: "#33465C", Text: "#EAF1F8", Muted: "#8FA3B8", Accent: "#FFFFFF",
-		AccentText: "#000000", AccentSoft: "#34404E", Success: "#34D399",
+		Name: "dark", Background: "#000000", Surface: "#0A0A0A", Elevated: "#1A1A1A",
+		Border: "#5C5C5C", Text: "#FFFFFF", Muted: "#FFFFFF", Accent: "#FFFFFF",
+		AccentText: "#000000", AccentSoft: "#2B2B2B", Success: "#34D399",
 		Warning: "#FBBF24", Danger: dangerRed,
 	}
 }
@@ -293,7 +295,8 @@ func (s Styles) footerBar(hints string, width int) string {
 }
 
 // option renders a menu row of exactly width cells with a soft accent bar for
-// the selected row. Disabled rows are muted and cannot be activated.
+// the selected row. Disabled rows use the neutral border color as a dim cue
+// and cannot be activated.
 func (s Styles) option(label string, selected, enabled bool, width int) string {
 	if width < 4 {
 		return truncate(label, width)
@@ -305,7 +308,7 @@ func (s Styles) option(label string, selected, enabled bool, width int) string {
 		return s.optionRow(label, width, s.T.Warning, s.T.Elevated, s.T.Warning)
 	}
 	if !enabled {
-		return s.muted().Render(fit("  "+label, width))
+		return lipgloss.NewStyle().Foreground(color(s.T.Border)).Render(fit("  "+label, width))
 	}
 	return fit("  "+label, width)
 }
@@ -385,6 +388,93 @@ func truncate(line string, width int) string {
 		return ansi.Truncate(line, width, "")
 	}
 	return ansi.Truncate(line, width, "..")
+}
+
+// wrapValue wraps a single value to width. Long tokens such as service unit
+// names, paths or addresses are split at punctuation ("-", ".", "/", ...)
+// before a hard break, so they stay readable in narrow panels.
+func wrapValue(text string, width int) []string {
+	if width < 4 {
+		width = 4
+	}
+	var lines []string
+	cur := ""
+	flush := func() {
+		if cur != "" {
+			lines = append(lines, cur)
+			cur = ""
+		}
+	}
+	add := func(piece string, spaceBefore bool) {
+		if piece == "" {
+			return
+		}
+		pw := ansi.StringWidth(piece)
+		if cur != "" {
+			sepW := 0
+			if spaceBefore {
+				sepW = 1
+			}
+			if ansi.StringWidth(cur)+sepW+pw <= width {
+				if spaceBefore {
+					cur += " "
+				}
+				cur += piece
+				return
+			}
+			flush()
+		}
+		cur = piece
+	}
+	for _, word := range strings.Fields(text) {
+		parts := []string{word}
+		if ansi.StringWidth(word) > width {
+			parts = breakValueToken(word, width)
+		}
+		for i, part := range parts {
+			add(part, i == 0)
+		}
+	}
+	flush()
+	if len(lines) == 0 {
+		lines = append(lines, "")
+	}
+	return lines
+}
+
+// breakValueToken splits one long token into pieces of at most width cells,
+// preferring punctuation as break points.
+func breakValueToken(token string, width int) []string {
+	var parts []string
+	for ansi.StringWidth(token) > width {
+		cut := 0
+		cells := 0
+		for i, r := range token {
+			rw := ansi.StringWidth(string(r))
+			if cells+rw > width {
+				break
+			}
+			cells += rw
+			switch r {
+			case '-', '.', '/', '_', ':', ',', '?', '&':
+				if i > 0 {
+					cut = i + len(string(r))
+				}
+			}
+		}
+		if cut <= 0 {
+			cut = len(ansi.Truncate(token, width, ""))
+		}
+		if cut <= 0 {
+			break
+		}
+		parts = append(parts, token[:cut])
+		token = token[cut:]
+	}
+	if token != "" {
+		parts = append(parts, token)
+	}
+	return parts
 }
 
 // wrapText wraps plain (unstyled) text to width. Newlines are preserved.

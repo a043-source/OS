@@ -12,6 +12,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"oldpc2cloud/internal/i18n"
 	"oldpc2cloud/internal/modules"
@@ -778,50 +779,24 @@ func (m *MainModel) modulesOverlay(w, bodyH int, lang string) (string, bool) {
 
 // ---------- modules view ----------
 
-func (m *MainModel) moduleSummaryLines(mod modules.Module, w int, lang string) []string {
-	s := m.styles
-	plain, hex := m.moduleStatus(mod, lang)
-	status := lipgloss.NewStyle().Foreground(color(hex)).Bold(true).Render(plain)
-	lines := []string{"  " + s.sectionLabel(mod.Name+"  v"+mod.Version) + "  " + status}
-	for _, l := range wrapText(mod.Description, w-6) {
-		lines = append(lines, "  "+s.text().Render(l))
-	}
-	service := mod.Unit
-	if !mod.UnitInstalled {
-		service += "  (" + i18n.T(lang, "unit not installed", "Einheit nicht installiert") + ")"
-	}
-	lines = append(lines, kvLines(i18n.T(lang, "Module ID", "Modul-ID"), mod.ID, 13, w, s)...)
-	lines = append(lines, kvLines(i18n.T(lang, "Service", "Dienst"), service, 13, w, s)...)
-	deps := i18n.T(lang, "none", "keine")
-	if len(mod.Dependencies) > 0 {
-		deps = strings.Join(mod.Dependencies, ", ")
-	}
-	lines = append(lines, kvLines(i18n.T(lang, "Dependencies", "Abhängigkeiten"), deps, 13, w, s)...)
-	if len(mod.MissingDependencies) > 0 {
-		lines = append(lines, s.errorLines(i18n.T(lang, "Missing dependencies: ", "Fehlende Abhängigkeiten: ")+strings.Join(mod.MissingDependencies, ", "), w)...)
-	}
-	if msg, ok := m.mod.statusErrs[mod.ID]; ok && msg != "" {
-		lines = append(lines, s.errorLines(i18n.T(lang, "Status error: ", "Statusfehler: ")+msg, w)...)
-	}
-	if mod.IsVM() {
-		lines = append(lines, m.vmSummaryLines(mod, w, lang)...)
-	}
-	return lines
+// moduleField is one label/value row inside a module card.
+type moduleField struct {
+	label string
+	value string
 }
 
-// vmSummaryLines shows the ISO image, VM size, network mode and web address of
-// an image module.
-func (m *MainModel) vmSummaryLines(mod modules.Module, w int, lang string) []string {
-	s := m.styles
-	var lines []string
-	lines = append(lines, kvLines(i18n.T(lang, "ISO image", "ISO-Abbild"), filepath.Base(mod.VM.ISO), 14, w, s)...)
+// vmFields returns the ISO image, VM size, network mode and web address rows
+// of an image module.
+func (m *MainModel) vmFields(mod modules.Module, lang string) []moduleField {
+	var fields []moduleField
+	fields = append(fields, moduleField{i18n.T(lang, "ISO image", "ISO-Abbild"), filepath.Base(mod.VM.ISO)})
 	if mod.VM.Boot == "disk" {
-		lines = append(lines, kvLines(i18n.T(lang, "Boot", "Start"), i18n.T(lang, "from the installed disk image", "vom installierten Festplatten-Abbild"), 14, w, s)...)
+		fields = append(fields, moduleField{i18n.T(lang, "Boot", "Start"), i18n.T(lang, "from the installed disk image", "vom installierten Festplatten-Abbild")})
 	}
-	lines = append(lines, kvLines(i18n.T(lang, "Console", "Konsole"), i18n.T(lang, "View opens the serial console; Ctrl+] returns", "View öffnet die serielle Konsole; Strg+] führt zurück"), 14, w, s)...)
+	fields = append(fields, moduleField{i18n.T(lang, "Console", "Konsole"), i18n.T(lang, "View opens the serial console; Ctrl+] returns", "View öffnet die serielle Konsole; Strg+] führt zurück")})
 	if cfg, err := vmm.LoadModuleConfig(mod.ConfigPath); err == nil {
 		value := fmt.Sprintf(i18n.T(lang, "%d MB RAM, %d CPU(s), %d GB disk", "%d MB RAM, %d CPU(s), %d GB Festplatte"), cfg.MemoryMB, cfg.CPUs, cfg.DiskGB)
-		lines = append(lines, kvLines(i18n.T(lang, "Machine", "Maschine"), value, 14, w, s)...)
+		fields = append(fields, moduleField{i18n.T(lang, "Machine", "Maschine"), value})
 	}
 	stateDir := filepath.Dir(mod.ConfigPath)
 	rt, err := vmm.ReadRuntime(stateDir)
@@ -829,23 +804,248 @@ func (m *MainModel) vmSummaryLines(mod modules.Module, w int, lang string) []str
 		switch rt.Mode {
 		case "lan":
 			value := fmt.Sprintf(i18n.T(lang, "LAN, bridged via %s - the VM gets its own IP from the router", "LAN, über %s gebrückt - die VM bekommt eine eigene IP vom Router"), rt.Uplink)
-			lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), value, 14, w, s)...)
+			fields = append(fields, moduleField{i18n.T(lang, "Network", "Netzwerk"), value})
 			if mod.VM.WebPort > 0 {
-				lines = append(lines, kvLines(i18n.T(lang, "Web UI", "Web-Oberfläche"), fmt.Sprintf("http://<VM-IP>:%d", mod.VM.WebPort), 14, w, s)...)
+				fields = append(fields, moduleField{i18n.T(lang, "Web UI", "Web-Oberfläche"), fmt.Sprintf("http://<VM-IP>:%d", mod.VM.WebPort)})
 			}
 		case "nat":
 			ports := joinPorts(rt.HostForwards)
 			value := fmt.Sprintf(i18n.T(lang, "NAT via %s (Wi-Fi host) - reachable on the server IP, ports %s", "NAT über %s (WLAN-Host) - erreichbar über die Server-IP, Ports %s"), rt.Uplink, ports)
-			lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), value, 14, w, s)...)
+			fields = append(fields, moduleField{i18n.T(lang, "Network", "Netzwerk"), value})
 			if mod.VM.WebPort > 0 && rt.HostIP != "" {
-				lines = append(lines, kvLines(i18n.T(lang, "Web UI", "Web-Oberfläche"), fmt.Sprintf("http://%s:%d", rt.HostIP, mod.VM.WebPort), 14, w, s)...)
+				fields = append(fields, moduleField{i18n.T(lang, "Web UI", "Web-Oberfläche"), fmt.Sprintf("http://%s:%d", rt.HostIP, mod.VM.WebPort)})
 			}
 		}
 	} else {
 		value := i18n.T(lang, "LAN when Ethernet is connected, otherwise NAT over Wi-Fi", "LAN, wenn Ethernet verbunden ist, sonst NAT über WLAN")
-		lines = append(lines, kvLines(i18n.T(lang, "Network", "Netzwerk"), value, 14, w, s)...)
+		fields = append(fields, moduleField{i18n.T(lang, "Network", "Netzwerk"), value})
+	}
+	return fields
+}
+
+// moduleCard renders one module as a card on the elevated surface, in the same
+// style as the dashboard metric cards. Every line is exactly width cells wide.
+// selected highlights the card with an accent bar and a soft accent background.
+// full adds the VM details of image modules. A positive maxLines limits the
+// card height; the last visible row then shows "..." when rows were dropped.
+func (m *MainModel) moduleCard(mod modules.Module, width int, selected, full bool, lang string, maxLines int) []string {
+	s := m.styles
+	if width < 8 {
+		width = 8
+	}
+	bgHex := s.T.Elevated
+	if selected {
+		bgHex = s.T.AccentSoft
+	}
+	base := lipgloss.NewStyle().Background(color(bgHex))
+	textStyle := base.Foreground(color(s.T.Text))
+	mutedStyle := base.Foreground(color(s.T.Muted))
+	labelStyle := mutedStyle.Bold(true)
+	accentStyle := base.Foreground(color(s.T.Accent)).Bold(true)
+	dangerStyle := base.Foreground(color(s.T.Danger)).Bold(true)
+	pad := func(n int) string {
+		if n <= 0 {
+			return ""
+		}
+		return base.Render(strings.Repeat(" ", n))
+	}
+	contentW := width - 4 // padding left/right plus the marker column
+	if contentW < 4 {
+		contentW = 4
+	}
+	marker := base.Render("  ")
+	if selected {
+		marker = accentStyle.Render("▌ ")
+	}
+	row := func(content string) string {
+		return base.Render(" ") + marker + content + base.Render(" ")
+	}
+
+	// Card rows are collected with their plain width so a clipped card can
+	// append "..." to its last visible row.
+	type cardRow struct {
+		content string
+		width   int
+	}
+	var rows []cardRow
+	addRow := func(content string, w int) {
+		rows = append(rows, cardRow{content: content, width: w})
+	}
+
+	// Title: module name and version.
+	namePlain := truncate(mod.Name, contentW)
+	verPlain := "v" + mod.Version
+	title := accentStyle.Render(namePlain)
+	used := ansi.StringWidth(namePlain)
+	if used+2+ansi.StringWidth(verPlain) <= contentW {
+		title += base.Render("  ") + mutedStyle.Render(verPlain)
+		used += 2 + ansi.StringWidth(verPlain)
+	}
+	addRow(title, used)
+
+	// Description.
+	for _, d := range wrapText(mod.Description, contentW) {
+		d = truncate(d, contentW)
+		addRow(textStyle.Render(d), ansi.StringWidth(d))
+	}
+
+	// Key/value rows inside the card.
+	labelW := 14
+	avail := contentW - labelW - 1
+	if avail < 8 {
+		labelW = contentW - 9
+		if labelW < 6 {
+			labelW = 6
+		}
+		avail = contentW - labelW - 1
+		if avail < 4 {
+			avail = 4
+		}
+	}
+	addField := func(label, value string, valueStyle lipgloss.Style) {
+		for i, l := range wrapValue(value, avail) {
+			l = truncate(l, avail)
+			lw := ansi.StringWidth(l)
+			if i == 0 {
+				addRow(labelStyle.Render(fit(label, labelW))+base.Render(" ")+valueStyle.Render(l), labelW+1+lw)
+			} else {
+				addRow(pad(labelW)+base.Render(" ")+valueStyle.Render(l), labelW+1+lw)
+			}
+		}
+	}
+	statusPlain, statusHex := m.moduleStatus(mod, lang)
+	addField(i18n.T(lang, "Status", "Status"), statusPlain, base.Foreground(color(statusHex)).Bold(true))
+	if full {
+		addField(i18n.T(lang, "Module ID", "Modul-ID"), mod.ID, textStyle)
+	}
+	service := mod.Unit
+	if !mod.UnitInstalled || service == "" {
+		service = i18n.T(lang, "No service unit installed", "Keine Diensteinheit installiert")
+	}
+	addField(i18n.T(lang, "Service", "Dienst"), service, textStyle)
+	deps := i18n.T(lang, "none", "keine")
+	if len(mod.Dependencies) > 0 {
+		deps = strings.Join(mod.Dependencies, ", ")
+	}
+	addField(i18n.T(lang, "Dependencies", "Abhängigkeiten"), deps, textStyle)
+
+	// Errors come right after the core fields and before the VM details, so
+	// they stay visible when the card is clipped on a small console.
+	addError := func(text string) {
+		for i, l := range wrapValue(text, contentW-2) {
+			l = truncate(l, contentW-2)
+			prefix := "! "
+			if i > 0 {
+				prefix = "  "
+			}
+			addRow(dangerStyle.Render(prefix+l), 2+ansi.StringWidth(l))
+		}
+	}
+	if len(mod.MissingDependencies) > 0 {
+		addError(i18n.T(lang, "Missing dependencies: ", "Fehlende Abhängigkeiten: ") + strings.Join(mod.MissingDependencies, ", "))
+	}
+	if msg, ok := m.mod.statusErrs[mod.ID]; ok && msg != "" {
+		addError(i18n.T(lang, "Status error: ", "Statusfehler: ") + msg)
+	}
+	if full && mod.IsVM() {
+		for _, f := range m.vmFields(mod, lang) {
+			addField(f.label, f.value, textStyle)
+		}
+	}
+	if maxLines > 0 && len(rows) > maxLines {
+		rows = rows[:maxLines]
+		last := &rows[len(rows)-1]
+		maxW := contentW - 4
+		if maxW < 0 {
+			maxW = 0
+		}
+		last.content = ansi.Truncate(last.content, maxW, "") + mutedStyle.Render(" ...")
+		last.width = ansi.StringWidth(last.content)
+	}
+	lines := make([]string, 0, len(rows))
+	for _, r := range rows {
+		lines = append(lines, row(r.content+pad(contentW-r.width)))
 	}
 	return lines
+}
+
+// moduleCardBlock renders a module card with the two-cell panel indent and
+// the panel surface background in front of each line. maxLines has the same
+// meaning as in moduleCard.
+func (m *MainModel) moduleCardBlock(mod modules.Module, w int, selected, full bool, lang string, maxLines int) []string {
+	s := m.styles
+	cardW := w - 2
+	indent := "  "
+	if cardW < 8 {
+		cardW = w
+		indent = ""
+	}
+	card := m.moduleCard(mod, cardW, selected, full, lang, maxLines)
+	ind := s.onSurface().Render(indent)
+	out := make([]string, 0, len(card))
+	for _, l := range card {
+		out = append(out, ind+l)
+	}
+	return out
+}
+
+// moduleCardWindow returns the card range [start, end) to show so that the
+// selected card is visible and the cards fit into avail lines. Neighbouring
+// cards are separated by one blank line.
+func moduleCardWindow(heights []int, selected, avail int) (int, int) {
+	n := len(heights)
+	if n == 0 {
+		return 0, 0
+	}
+	if selected < 0 {
+		selected = 0
+	}
+	if selected >= n {
+		selected = n - 1
+	}
+	if avail < 1 {
+		avail = 1
+	}
+	start, end := selected, selected+1
+	used := heights[selected]
+	for start > 0 && used+1+heights[start-1] <= avail {
+		start--
+		used += 1 + heights[start]
+	}
+	for end < n && used+1+heights[end] <= avail {
+		used += 1 + heights[end]
+		end++
+	}
+	return start, end
+}
+
+// moduleCardTail returns the card range [start, n) that fits into avail lines
+// when the Refresh row is selected.
+func moduleCardTail(heights []int, avail int) (int, int) {
+	n := len(heights)
+	if n == 0 {
+		return 0, 0
+	}
+	if avail < 1 {
+		avail = 1
+	}
+	start := n
+	used := 0
+	for start > 0 {
+		add := heights[start-1]
+		if start < n {
+			add++
+		}
+		if used+add > avail {
+			break
+		}
+		start--
+		used += add
+	}
+	if start == n {
+		start = n - 1
+	}
+	return start, n
 }
 
 func joinPorts(ports []int) string {
@@ -898,80 +1098,114 @@ func (m *MainModel) renderModuleList(w, h int, preview bool, lang string) string
 		return strings.Join(lines, "\n")
 	}
 
-	// Details for the selected module (active view) or an intro (preview).
-	var detail []string
-	if preview {
-		for _, l := range wrapText(i18n.T(lang, "Press Enter to open Installed Modules and manage services, logs, configuration and removal.", "Drücke die Eingabetaste, um Installierte Module zu öffnen und Dienste, Protokolle, Konfiguration und Entfernung zu verwalten."), w-6) {
-			detail = append(detail, "  "+s.muted().Render(l))
-		}
-	} else {
-		sel := m.mod.listIdx
-		if sel >= total {
-			detail = []string{"  " + s.muted().Render(i18n.T(lang, "Rescan installed modules and query systemd for fresh service statuses.", "Installierte Module neu einlesen und frische Dienststatus von systemd abfragen."))}
-		} else {
-			mod := m.modules[sel]
-			for _, l := range wrapText(mod.Description, w-6) {
-				detail = append(detail, "  "+s.text().Render(l))
-			}
-			deps := i18n.T(lang, "none", "keine")
-			if len(mod.Dependencies) > 0 {
-				deps = strings.Join(mod.Dependencies, ", ")
-			}
-			detail = append(detail, kvLines(i18n.T(lang, "Dependencies", "Abhängigkeiten"), deps, 13, w, s)...)
-			if len(mod.MissingDependencies) > 0 {
-				detail = append(detail, s.errorLine(i18n.T(lang, "Missing: ", "Fehlt: ")+strings.Join(mod.MissingDependencies, ", ")))
-			}
-		}
-		if m.mod.notice != "" {
-			detail = append(detail, "  "+s.success().Render(truncate(m.mod.notice, w-4)))
-		}
-		if m.mod.errMsg != "" {
-			detail = append(detail, s.errorLines(m.mod.errMsg, w)...)
-		}
-	}
-	if len(m.moduleIssues) > 0 {
-		detail = append(detail, s.errorLine(truncate(fmt.Sprintf(i18n.T(lang, "Rejected manifests: %d - ", "Abgelehnte Manifeste: %d - "), len(m.moduleIssues))+firstIssue(m.moduleIssues), w-4)))
-	}
-
 	summary := fmt.Sprintf(i18n.T(lang, "%d installed module(s)", "%d installierte(s) Modul(e)"), total)
 	if len(m.moduleIssues) > 0 {
 		summary += fmt.Sprintf(i18n.T(lang, "  -  %d rejected", "  -  %d abgelehnt"), len(m.moduleIssues))
 	}
-	headerLine := "  " + s.muted().Render(summary)
-	rows := total
+	top := []string{"  " + s.muted().Render(summary)}
 	if !preview {
-		rows++ // Refresh row
-	}
-	// Keep room for the header and detail block; the list scrolls.
-	listH := h - 1 - len(detail) - 1
-	if listH < 1 {
-		listH = 1
-	}
-	if listH > rows {
-		listH = rows
-	}
-	cursor := 0
-	if !preview {
-		cursor = m.mod.listIdx
-		if cursor >= rows {
-			cursor = rows - 1
+		if m.mod.notice != "" {
+			for _, l := range wrapText(m.mod.notice, w-6) {
+				top = append(top, "  "+s.success().Render(l))
+			}
+		}
+		if m.mod.errMsg != "" {
+			top = append(top, s.errorLines(m.mod.errMsg, w)...)
 		}
 	}
-	start := windowStart(rows, listH, cursor)
-	var lines []string
-	lines = append(lines, headerLine)
-	for i := start; i < rows && i < start+listH; i++ {
-		if i < total {
-			mod := m.modules[i]
-			plain, _ := m.moduleStatus(mod, lang)
-			label := fmt.Sprintf("%s  v%s  -  %s", mod.Name, mod.Version, plain)
-			lines = append(lines, s.option(label, !preview && i == cursor, true, w))
-		} else {
-			lines = append(lines, s.option(i18n.T(lang, "Refresh list and statuses", "Liste und Status aktualisieren"), !preview && i == cursor, true, w))
+	if len(m.moduleIssues) > 0 {
+		top = append(top, s.errorLines(fmt.Sprintf(i18n.T(lang, "%d installed module manifest(s) were rejected: ", "%d installierte Modulmanifest(e) wurden abgelehnt: "), len(m.moduleIssues))+firstIssue(m.moduleIssues), w)...)
+	}
+
+	blocks := make([][]string, total)
+	heights := make([]int, total)
+	for i, mod := range m.modules {
+		selected := !preview && m.mod.listIdx == i
+		blocks[i] = m.moduleCardBlock(mod, w, selected, false, lang, 0)
+		heights[i] = len(blocks[i])
+	}
+
+	if preview {
+		lines := append([]string{}, top...)
+		showedCard := false
+		for i, mod := range m.modules {
+			if h-len(lines) < 3 {
+				break
+			}
+			lines = append(lines, "")
+			remaining := h - len(lines)
+			if heights[i] > remaining {
+				lines = append(lines, m.moduleCardBlock(mod, w, false, false, lang, remaining)...)
+				showedCard = true
+				break
+			}
+			lines = append(lines, blocks[i]...)
+			showedCard = true
 		}
+		if showedCard && h-len(lines) >= 2 {
+			lines = append(lines, "")
+			for _, l := range wrapText(i18n.T(lang, "Press Enter to open Installed Modules and manage services, logs, configuration and removal.", "Drücke die Eingabetaste, um Installierte Module zu öffnen und Dienste, Protokolle, Konfiguration und Entfernung zu verwalten."), w-6) {
+				lines = append(lines, "  "+s.muted().Render(l))
+			}
+		}
+		if len(lines) > h {
+			lines = lines[:h]
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	refreshLabel := i18n.T(lang, "Refresh list and statuses", "Liste und Status aktualisieren")
+	cursor := m.mod.listIdx
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > total {
+		cursor = total
+	}
+	const footerLines = 2 // blank line and the Refresh row
+	avail := h - len(top) - 1 - footerLines
+	if avail < 1 {
+		avail = 1
+	}
+	refreshSelected := cursor == total
+	var start, end int
+	if refreshSelected {
+		start, end = moduleCardTail(heights, avail)
+	} else {
+		start, end = moduleCardWindow(heights, cursor, avail)
+	}
+
+	lines := append([]string{}, top...)
+	lines = append(lines, "")
+	used := 0
+	for i := start; i < end; i++ {
+		need := len(blocks[i])
+		if i > start {
+			need++
+		}
+		if used+need > avail {
+			// Only a single card taller than the window can be clipped here.
+			room := avail - used
+			if i > start {
+				if room <= 0 {
+					break
+				}
+				lines = append(lines, "")
+				room--
+			}
+			if room > 0 {
+				lines = append(lines, m.moduleCardBlock(m.modules[i], w, cursor == i, false, lang, room)...)
+			}
+			break
+		}
+		if i > start {
+			lines = append(lines, "")
+		}
+		lines = append(lines, blocks[i]...)
+		used += need
 	}
 	lines = append(lines, "")
-	lines = append(lines, detail...)
+	lines = append(lines, s.option(refreshLabel, refreshSelected, true, w))
 	if len(lines) > h {
 		lines = lines[:h]
 	}
@@ -996,10 +1230,14 @@ func (m *MainModel) renderModules(w, h int, preview bool, moduleID string, detai
 			return "  " + s.muted().Render(i18n.T(lang, "This module is no longer installed.", "Dieses Modul ist nicht mehr installiert."))
 		}
 		lines := []string{""}
-		lines = append(lines, m.moduleSummaryLines(mod, w, lang)...)
-		lines = append(lines, "")
-		for _, l := range wrapText(i18n.T(lang, "Press Enter to manage this module: service control, logs, configuration and uninstall.", "Drücke die Eingabetaste, um dieses Modul zu verwalten: Dienststeuerung, Protokolle, Konfiguration und Deinstallation."), w-6) {
-			lines = append(lines, "  "+s.muted().Render(l))
+		if room := h - 1; room > 0 {
+			lines = append(lines, m.moduleCardBlock(mod, w, false, true, lang, room)...)
+		}
+		if h-len(lines) >= 2 {
+			lines = append(lines, "")
+			for _, l := range wrapText(i18n.T(lang, "Press Enter to manage this module: service control, logs, configuration and uninstall.", "Drücke die Eingabetaste, um dieses Modul zu verwalten: Dienststeuerung, Protokolle, Konfiguration und Deinstallation."), w-6) {
+				lines = append(lines, "  "+s.muted().Render(l))
+			}
 		}
 		if len(lines) > h {
 			lines = lines[:h]
@@ -1010,7 +1248,6 @@ func (m *MainModel) renderModules(w, h int, preview bool, moduleID string, detai
 	if !ok {
 		return m.renderModuleList(w, h, false, lang)
 	}
-	summary := m.moduleSummaryLines(mod, w, lang)
 	actions := m.moduleActionItems(mod)
 	var actionLines []string
 	actionLines = append(actionLines, "")
@@ -1030,19 +1267,14 @@ func (m *MainModel) renderModules(w, h int, preview bool, moduleID string, detai
 		actionLines = append(actionLines, "")
 		actionLines = append(actionLines, msgLines...)
 	}
-	// Summary is clipped if needed; actions stay visible.
+	// The summary card is clipped with a "..." row if needed; actions stay
+	// visible.
 	room := h - len(actionLines)
 	if room < 1 {
 		room = 1
 	}
-	if len(summary) > room {
-		if room > 1 {
-			summary = append(summary[:room-1], "  "+s.muted().Render("..."))
-		} else {
-			summary = summary[:room]
-		}
-	}
-	lines := append(summary, actionLines...)
+	card := m.moduleCardBlock(mod, w, false, true, lang, room)
+	lines := append(card, actionLines...)
 	if len(lines) > h {
 		lines = lines[:h]
 	}
