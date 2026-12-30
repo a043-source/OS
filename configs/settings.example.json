@@ -2,20 +2,20 @@
   "config_version": 3,
   "system": {
     "name": "OldPC2Cloud",
-    "hostname": "server",
+    "hostname": "oldpc-server",
     "language": "en-US",
     "timezone": "UTC",
-    "keyboard_layout": "de"
+    "keyboard_layout": "us"
   },
   "boot": {
     "show_logo": true,
-    "startup_delay": 2,
+    "startup_delay": 1,
     "start_on_boot": true
   },
   "sound": {
-    "enabled": false,
+    "enabled": true,
     "startup": {
-      "enabled": false,
+      "enabled": true,
       "file": "/usr/share/oldpc2cloud/sounds/startup.wav",
       "volume": 70
     }
@@ -26,13 +26,13 @@
     "animations": true,
     "show_clock": true,
     "show_system_stats": true,
-    "refresh_interval_seconds": 5
+    "refresh_interval_seconds": 2
   },
   "network": {
     "dhcp": true,
     "wifi_enabled": true,
-    "ethernet_enabled": false,
-    "connectivity_check_url": "http://www.google.com",
+    "ethernet_enabled": true,
+    "connectivity_check_url": "http://deb.debian.org/debian/README",
     "dns": [
       "9.9.9.9",
       "1.1.1.1"
@@ -40,8 +40,8 @@
   },
   "storage": {
     "warn_threshold_percent": 85,
-    "critical_threshold_percent": 90,
-    "show_virtual_filesystems": true
+    "critical_threshold_percent": 95,
+    "show_virtual_filesystems": false
   },
   "security": {
     "ssh_enabled": false,
@@ -57,13 +57,13 @@
     "enabled": true,
     "github_account": "a043-source",
     "github_topic": "module-os",
-    "check_seconds": 20
+    "check_seconds": 30
   },
   "modules": {
     "log_lines": 200
   },
   "advanced": {
-    "log_level": "debug",
+    "log_level": "info",
     "command_timeout_seconds": 30
   }
 }

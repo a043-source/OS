@@ -151,6 +151,18 @@ func TestParseSemverAndCompare(t *testing.T) {
 	}
 }
 
+func createSymlink(t *testing.T, target, link string) bool {
+	t.Helper()
+	if err := os.Symlink(target, link); err == nil {
+		return true
+	} else if runtime.GOOS != "windows" || !strings.Contains(strings.ToLower(err.Error()), "required privilege") {
+		t.Fatal(err)
+	} else {
+		t.Logf("skipping symlink coverage; Windows symlink privilege is unavailable: %v", err)
+	}
+	return false
+}
+
 func TestScanRegistryReportsRealIssues(t *testing.T) {
 	p := paths.New(t.TempDir())
 	// Missing directory is an empty registry.
@@ -183,9 +195,7 @@ func TestScanRegistryReportsRealIssues(t *testing.T) {
 	}
 	badArch.Compatibility.Architectures = []string{otherArch}
 	writeModule(t, p, "wrong-arch", badArch, nil)
-	if err := os.Symlink(filepath.Join(p.ModulesDir(), "alpha"), filepath.Join(p.ModulesDir(), "linked")); err != nil {
-		t.Fatal(err)
-	}
+	linkedCreated := createSymlink(t, filepath.Join(p.ModulesDir(), "alpha"), filepath.Join(p.ModulesDir(), "linked"))
 	// Non-directory files and hidden directories are ignored without issues.
 	if err := os.WriteFile(filepath.Join(p.ModulesDir(), "README.md"), []byte("docs"), 0o644); err != nil {
 		t.Fatal(err)
@@ -198,11 +208,15 @@ func TestScanRegistryReportsRealIssues(t *testing.T) {
 	if len(mods) != 2 {
 		t.Fatalf("mods = %+v, want 2", mods)
 	}
-	if len(issues) != 4 {
+	wantIssues := 3
+	if linkedCreated {
+		wantIssues++
+	}
+	if len(issues) != wantIssues {
 		for _, is := range issues {
 			t.Logf("issue: %v", is)
 		}
-		t.Fatalf("issues = %d, want 4", len(issues))
+		t.Fatalf("issues = %d, want %d", len(issues), wantIssues)
 	}
 	// Sorted case-insensitively by name: "Alpha Server" before "beta files".
 	if mods[0].ID != "alpha" || mods[1].ID != "beta" {
@@ -223,7 +237,11 @@ func TestScanRegistryReportsRealIssues(t *testing.T) {
 	for _, is := range issues {
 		issueTexts += is.Error() + "\n"
 	}
-	for _, want := range []string{"broken", "missing-manifest", "wrong-arch", "linked", "symlink"} {
+	wantIssueTexts := []string{"broken", "missing-manifest", "wrong-arch"}
+	if linkedCreated {
+		wantIssueTexts = append(wantIssueTexts, "linked", "symlink")
+	}
+	for _, want := range wantIssueTexts {
 		if !strings.Contains(issueTexts, want) {
 			t.Errorf("issues missing %q:\n%s", want, issueTexts)
 		}
@@ -258,9 +276,7 @@ func TestScanValidatesConfigDefaultsAndDirectoryName(t *testing.T) {
 	if err := os.WriteFile(outside, []byte(`{"x":1}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(p.ModulesDir(), "symlink-defaults", "defaults.json")); err != nil {
-		t.Fatal(err)
-	}
+	createSymlink(t, outside, filepath.Join(p.ModulesDir(), "symlink-defaults", "defaults.json"))
 
 	mods, issues := mgr.Scan()
 	if len(mods) != 1 || mods[0].ID != "good-one" {
@@ -512,7 +528,7 @@ func TestModuleConfigEnsureReadAndSafety(t *testing.T) {
 	if err != nil || string(data) != `{"share_name": "files", "read_only": false}` {
 		t.Fatalf("initialized config = %q, %v", data, err)
 	}
-	if st, _ := os.Stat(mod.ConfigPath); st.Mode().Perm() != 0o640 {
+	if st, _ := os.Stat(mod.ConfigPath); runtime.GOOS != "windows" && st.Mode().Perm() != 0o640 {
 		t.Errorf("module config mode = %o, want 640", st.Mode().Perm())
 	}
 	// An edited live config is never overwritten by EnsureConfig.
@@ -545,11 +561,10 @@ func TestModuleConfigEnsureReadAndSafety(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(linkMod.ConfigPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, linkMod.ConfigPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := mgr.ReadConfig(linkMod); err == nil {
-		t.Error("ReadConfig followed a symlink")
+	if createSymlink(t, outside, linkMod.ConfigPath) {
+		if _, err := mgr.ReadConfig(linkMod); err == nil {
+			t.Error("ReadConfig followed a symlink")
+		}
 	}
 }
 

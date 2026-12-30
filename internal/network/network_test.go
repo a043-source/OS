@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -293,7 +294,7 @@ func TestWifiKeyfileAndConnectWifi(t *testing.T) {
 	if err != nil {
 		t.Fatalf("keyfile not written: %v", err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0600 {
 		t.Errorf("keyfile mode = %o, want 600", st.Mode().Perm())
 	}
 	data, _ := os.ReadFile(fullPath)

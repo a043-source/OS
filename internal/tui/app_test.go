@@ -631,6 +631,9 @@ func TestCtrlCOnlyExitsAlternateRoot(t *testing.T) {
 	// Ctrl+C must do nothing.
 	prod := &App{env: Env{Paths: paths.New("/")}, phase: phaseMain, width: 80, height: 24, cfg: config.Default()}
 	prod.main = newMainModel(prod.env, prod.cfg)
+	t.Logf("Root=%q IsAltRoot=%v",
+		prod.env.Paths.Root,
+		prod.env.Paths.IsAltRoot())
 	_, cmd = prod.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	if cmd != nil {
 		t.Fatalf("Ctrl+C in production returned a command (%T); it must be ignored", cmd())

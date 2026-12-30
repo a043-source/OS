@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -288,7 +289,7 @@ func TestPlayScalesVolumeAndCleansUpTempFile(t *testing.T) {
 	if !strings.HasPrefix(filepath.Base(playedPath), "oldpc2cloud-sound-") {
 		t.Errorf("temp file name = %q", playedPath)
 	}
-	if playedMode != 0o600 {
+	if runtime.GOOS != "windows" && playedMode != 0o600 {
 		t.Errorf("temp file mode = %o, want 600", playedMode)
 	}
 	parsed, err := parseWAV(playedData)

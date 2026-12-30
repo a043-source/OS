@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"oldpc2cloud/internal/config"
 	"oldpc2cloud/internal/i18n"
 	"oldpc2cloud/internal/onboarding"
 	"oldpc2cloud/internal/users"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 type appPhase int
@@ -260,8 +261,6 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		key := msg.String()
 		if key == "ctrl+c" {
-			// In production the interface never exits to a shell. Ctrl+C is only
-			// an exit for an alternate-root preview session.
 			if a.env.Paths.IsAltRoot() {
 				return a, tea.Quit
 			}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -219,7 +220,7 @@ func TestSavePreservesUnknownFieldsAtEveryLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o644 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o644 {
 		t.Errorf("settings mode = %o, want 644", st.Mode().Perm())
 	}
 	entries, _ := os.ReadDir(dir)
@@ -485,7 +486,7 @@ func TestSecretsAreSeparateAndMode0600(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("secrets mode = %o, want 600", st.Mode().Perm())
 	}
 	data, _ := os.ReadFile(path)

@@ -3,11 +3,20 @@ package sysrun
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 )
 
+func requireShell(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skipf("shell integration test requires sh: %v", err)
+	}
+}
+
 func TestExecRunnerRunsCommandsAndInput(t *testing.T) {
+	requireShell(t)
 	ctx := context.Background()
 	r := ExecRunner{}
 	out, err := r.Run(ctx, "sh", "-c", "printf 'hello   %s' world")
@@ -42,6 +51,7 @@ func TestExecRunnerRunsCommandsAndInput(t *testing.T) {
 }
 
 func TestExecRunnerRunRawPreservesLines(t *testing.T) {
+	requireShell(t)
 	ctx := context.Background()
 	r := ExecRunner{}
 	out, err := r.RunRaw(ctx, "sh", "-c", "printf 'eth0:ethernet:connected:Wired  connection 1\nwlan0:wifi:disconnected:\n\nlo:loopback:unmanaged:'")

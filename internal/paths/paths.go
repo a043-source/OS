@@ -26,10 +26,12 @@ func New(root string) Paths {
 	if strings.TrimSpace(root) == "" {
 		root = "/"
 	}
+	if root == "/" || root == `\` {
+		return Paths{Root: "/"}
+	}
 	root = filepath.Clean(root)
+
 	if !filepath.IsAbs(root) {
-		// Callers validate this too; keeping a deterministic absolute root
-		// makes accidental relative writes impossible.
 		root = "/" + strings.TrimPrefix(root, "./")
 	}
 	return Paths{Root: root}
