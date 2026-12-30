@@ -695,11 +695,9 @@ func (m *MainModel) modulesOverlay(w, bodyH int, lang string) (string, bool) {
 		if textW < 16 {
 			textW = 16
 		}
-		spinner := spinnerFrame(m.frame)
-		if !m.cfg.Interface.Animations {
-			spinner = spinnerFrame(-1)
-		}
-		lines := []string{"  " + s.sectionLabel(spinner+" "+m.mod.busyMsg), ""}
+		anim := m.cfg.Interface.Animations
+		spinner := spinnerText(m.frame, anim)
+		lines := []string{"  " + s.sectionLabel(spinner+" "+m.mod.busyMsg), "", "  " + s.searchBar(m.frame, textW, anim), ""}
 		for _, l := range wrapText(i18n.T(lang, "Systemd and the module manager are performing a real operation.", "Systemd und der Modulmanager führen einen echten Vorgang aus."), textW) {
 			lines = append(lines, s.muted().Render(l))
 		}

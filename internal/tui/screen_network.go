@@ -186,13 +186,13 @@ func (m *MainModel) startNetScan(device string) tea.Cmd {
 	m.net.stage = netScreenWifiList
 	m.net.wifiNets = nil
 	m.net.wifiSel = 0
-	cmd := func() tea.Msg {
+	cmd := withSearchPause(m.cfg.Interface.Animations, func() tea.Msg {
 		if svc == nil {
 			return netWifiScanMsg{device: device, err: fmt.Errorf("network service is not available")}
 		}
 		nets, err := svc.ScanWifi(context.Background(), device)
 		return netWifiScanMsg{device: device, nets: nets, err: err}
-	}
+	})
 	return m.beginNetBusy(i18n.T(lang, "Scanning for Wi-Fi networks on ", "Suche nach WLAN-Netzwerken auf ")+device+"...", cmd)
 }
 
@@ -742,11 +742,8 @@ func (m *MainModel) renderNetwork(w, h int, preview bool, lang string) string {
 	}
 
 	if m.net.busy {
-		spinner := spinnerFrame(m.frame)
-		if !m.cfg.Interface.Animations {
-			spinner = spinnerFrame(-1)
-		}
-		lines := []string{"", "  " + s.sectionLabel(spinner+" "+m.net.busyMsg), ""}
+		anim := m.cfg.Interface.Animations
+		lines := []string{"", "  " + s.sectionLabel(spinnerText(m.frame, anim)+" "+m.net.busyMsg), "", "  " + s.searchBar(m.frame, w-8, anim), ""}
 		for _, l := range wrapText(i18n.T(lang, "NetworkManager is applying a real configuration and the connectivity check fetches the configured URL. This can take a few seconds.", "NetworkManager wendet eine echte Konfiguration an und die Verbindungsprüfung ruft die konfigurierte URL ab. Das kann einige Sekunden dauern."), w-6) {
 			lines = append(lines, "  "+s.muted().Render(l))
 		}

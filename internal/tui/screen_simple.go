@@ -169,11 +169,10 @@ func (m *MainModel) renderDashboard(w, h int, preview bool, lang string) string 
 			lines = append(lines, s.errorLines(i18n.T(lang, "System statistics are unavailable: ", "Systemstatistiken sind nicht verfügbar: ")+m.snapErr.Error(), w)...)
 			lines = append(lines, "", s.muted().Render("  "+i18n.T(lang, "OldPC2Cloud keeps retrying automatically.", "OldPC2Cloud versucht es automatisch erneut.")))
 		} else {
-			spinner := spinnerFrame(-1)
-			if m.cfg.Interface.Animations {
-				spinner = spinnerFrame(m.frame)
-			}
+			anim := m.cfg.Interface.Animations
+			spinner := spinnerText(m.frame, anim)
 			lines = append(lines, "  "+s.sectionLabel(spinner+" "+i18n.T(lang, "Collecting real system statistics...", "Echte Systemstatistiken werden gesammelt...")))
+			lines = append(lines, "  "+s.searchBar(m.frame, w-8, anim))
 		}
 		return strings.Join(lines, "\n")
 	}

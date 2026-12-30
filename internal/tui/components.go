@@ -379,6 +379,30 @@ func spinnerFrame(frame int) string {
 	return frames[frame%len(frames)]
 }
 
+// spinnerText returns the current spinner glyph. With animations disabled it
+// returns the static first frame.
+func spinnerText(frame int, animations bool) string {
+	if !animations || frame < 0 {
+		return spinnerFrame(-1)
+	}
+	return spinnerFrame(frame)
+}
+
+// searchBar renders a moving loading bar for search and busy lines. The bar
+// stays still when animations are disabled or the frame is 0.
+func (s Styles) searchBar(frame, width int, animations bool) string {
+	if width > 32 {
+		width = 32
+	}
+	if width < 8 {
+		width = 8
+	}
+	if !animations || frame < 0 {
+		frame = 0
+	}
+	return s.loader(frame, width)
+}
+
 // pulseGlyph returns the accent or muted style for a small marker that blinks
 // gently. frame is an incrementing counter; when animations are off (frame < 0)
 // or the counter is on the off beat the marker uses the muted style.

@@ -139,7 +139,7 @@ func (m *MainModel) startUpdateCheck() tea.Cmd {
 	u.notice = ""
 	repo := strings.TrimSpace(m.cfg.Updates.Repository)
 	client := svc.HTTPClient()
-	return func() tea.Msg {
+	cmd := func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		msg := updateCheckMsg{runtime: svc.Runtime(ctx)}
@@ -159,6 +159,7 @@ func (m *MainModel) startUpdateCheck() tea.Cmd {
 		}
 		return msg
 	}
+	return m.withBusyTick(withSearchPause(m.cfg.Interface.Animations, cmd))
 }
 
 // updateUpdatesMsg handles the asynchronous messages of the update screen.
@@ -341,10 +342,10 @@ func (m *MainModel) startUpdateDownload(auto bool) tea.Cmd {
 	u.notice = ""
 	u.checkErr = ""
 	client := svc.HTTPClient()
-	return func() tea.Msg {
+	return m.withBusyTick(func() tea.Msg {
 		dl, err := updater.DownloadRelease(ctx, client, &rel, dir, prog)
 		return updateDownloadMsg{dl: dl, err: err}
-	}
+	})
 }
 
 // startUpdateApply installs the downloaded ISO: into the inactive slot on an
@@ -390,12 +391,12 @@ func (m *MainModel) startUpdateApply() tea.Cmd {
 	u.notice = ""
 	u.rebootAt = time.Time{}
 	u.rebootSent = false
-	return func() tea.Msg {
+	return m.withBusyTick(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
 		defer cancel()
 		res, err := svc.Apply(ctx, &dl, &rel, diskPath, prog)
 		return updateApplyMsg{res: res, err: err}
-	}
+	})
 }
 
 // startUpdateReboot asks systemd to reboot into the new slot or installation.
@@ -408,14 +409,14 @@ func (m *MainModel) startUpdateReboot() tea.Cmd {
 	u.busy = true
 	u.jobKind = updJobReboot
 	u.rebootBusy = true
-	return func() tea.Msg {
+	return m.withBusyTick(func() tea.Msg {
 		if mgr == nil {
 			return updateRebootMsg{err: errors.New("system service is not available")}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		return updateRebootMsg{err: mgr.Reboot(ctx)}
-	}
+	})
 }
 
 // updatesTick starts the restart when the short pause after a successful
@@ -562,6 +563,7 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 	}
 
 	repo := strings.TrimSpace(m.cfg.Updates.Repository)
+	anim := m.cfg.Interface.Animations && !preview
 	status := ""
 	switch {
 	case u.checking:
@@ -571,6 +573,9 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 	}
 	if status != "" {
 		lines = append(lines, "  "+status)
+		if u.checking {
+			lines = append(lines, "  "+s.searchBar(m.frame, w-8, anim))
+		}
 	}
 
 	labelW := 16
@@ -626,6 +631,9 @@ func (m *MainModel) renderUpdates(w, h int, preview bool, lang string) string {
 	// Progress of a running job.
 	if u.busy {
 		lines = append(lines, "  "+s.sectionLabel(m.updatesSpinner(preview)+" "+m.updateBusyText(lang)))
+		if u.progress == nil {
+			lines = append(lines, "  "+s.searchBar(m.frame, w-8, anim))
+		}
 		if u.progress != nil {
 			phase, done, total := u.progress.Snapshot()
 			phaseText := updatePhaseLabel(phase, lang)

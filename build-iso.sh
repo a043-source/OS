@@ -1,26 +1,19 @@
 #!/usr/bin/env bash
 # build-iso.sh - build the bootable OldPC2Cloud Debian Live ISO.
-#
 # This script really runs Debian Live Build (lb config + lb build). It does not
 # create a source-only archive or a fake image. Run it as root on an x86_64
 # Debian/Ubuntu host with live-build installed:
-#
 #   sudo ./build-iso.sh
 #   sudo ./build-iso.sh --check          # check dependencies/inputs only
 #   sudo ./build-iso.sh --install-deps   # apt-get install host packages first
 #   sudo ./build-iso.sh --clean          # remove build/live-work and outputs
 #   sudo ./build-iso.sh --stage app      # run one build stage (see --help)
-#
 # On Windows without WSL, run the same build in a Debian container (needs
 # Docker Desktop with a Linux container engine):
-#
 #   docker build -t oldpc2cloud-builder .
 #   docker run --rm --privileged -v "${PWD}:/src" oldpc2cloud-builder
-#
 # Result: dist/oldpc2cloud.iso (hybrid BIOS + UEFI ISO 9660 image).
-
 set -Eeuo pipefail
-
 # ---------------------------------------------------------------------------
 # Paths and configurable defaults
 # ---------------------------------------------------------------------------
@@ -34,7 +27,6 @@ readonly BUILD_LOG="$BUILD_DIR/iso-build.log"
 readonly DIST_DIR="$REPO_ROOT/dist"
 readonly DIST_ISO="$DIST_DIR/oldpc2cloud.iso"
 readonly DIST_SUM="$DIST_ISO.sha256"
-
 # Override any of these from the environment or the matching CLI flag.
 DEBIAN_RELEASE="${DEBIAN_RELEASE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian/}"
@@ -48,7 +40,6 @@ RELEASE_TAG="${RELEASE_TAG:-local}"
 RELEASE_COMMIT="${RELEASE_COMMIT:-}"
 GO_BIN="${GO:-go}"
 KEEP_WORK="${KEEP_WORK:-0}"
-
 # Host packages needed to run live-build. Go is handled separately because the
 # distro package can be older than the Go version required by go.mod.
 HOST_APT_PACKAGES=(
@@ -73,7 +64,6 @@ HOST_APT_PACKAGES=(
 	gzip
 	bzip2
 )
-
 # Runtime kernel command line. "live-config.nocomponents noautologin" makes
 # sure Debian's live-config never creates a live user or an autologin getty;
 # OldPC2Cloud itself provides the only console interface. "persistence" makes
@@ -82,19 +72,16 @@ HOST_APT_PACKAGES=(
 # without such a partition the image boots as a normal live system.
 readonly BOOTAPPEND_LIVE="boot=live quiet loglevel=3 splash console=tty1 live-config.nocomponents noautologin persistence"
 readonly BOOTAPPEND_FAILSAFE="${BOOTAPPEND_LIVE} noapic noapm nodma nomce nolapic nomodeset nosmp vga=normal"
-
 # ---------------------------------------------------------------------------
 # Small output helpers
 # ---------------------------------------------------------------------------
 usage() {
 	cat <<'EOF'
 OldPC2Cloud ISO builder (Debian Live Build, amd64)
-
 Usage:
   sudo ./build-iso.sh [options]
   ./build-iso.sh --check
   ./build-iso.sh --clean
-
 Options:
   --check                  Check host dependencies, privileges, Go version and
                            repository inputs. Does not build anything.
@@ -121,16 +108,13 @@ Options:
                            to the mounted project (dist/). Combine with
                            --release, --mirror, --extra-packages, --keep-work.
   -h, --help               Show this help.
-
 Environment overrides:
   DEBIAN_RELEASE, DEBIAN_MIRROR, DEBIAN_SECURITY_MIRROR, EXTRA_PACKAGES,
   APP_VERSION, RELEASE_TAG, RELEASE_COMMIT, GO, KEEP_WORK
-
 Output:
   dist/oldpc2cloud.iso          Bootable hybrid ISO (BIOS + UEFI, amd64)
   dist/oldpc2cloud.iso.sha256   SHA-256 checksum of the ISO
   build/iso-build.log           Full log of the last lb build
-
 Requirements:
   - x86_64 Debian or Ubuntu host, root privileges for lb build
   - live-build, debootstrap, xorriso, squashfs-tools, wget, xz-utils, cpio,
@@ -139,7 +123,6 @@ Requirements:
   - Go toolchain matching the version in go.mod (Go >= 1.24)
   - Repository inputs: cmd/oldpc2cloud, go.mod/go.sum,
     configs/settings.example.json, assets/sounds/startup.wav, assets/themes/
-
 Example:
   sudo apt-get update && sudo apt-get install -y live-build debootstrap xorriso \
     squashfs-tools mtools dosfstools syslinux-common isolinux syslinux-utils \
@@ -149,20 +132,16 @@ Example:
   ./scripts/test-vm.sh --uefi           # test UEFI boot
 EOF
 }
-
 log() {
 	printf '==> %s\n' "$*"
 }
-
 warn() {
 	printf 'WARNING: %s\n' "$*" >&2
 }
-
 die() {
 	printf 'ERROR: %s\n' "$*" >&2
 	exit 1
 }
-
 # ---------------------------------------------------------------------------
 # Version / toolchain helpers
 # ---------------------------------------------------------------------------
@@ -173,7 +152,6 @@ go_required_version() {
 	fi
 	printf '%s\n' "${required:-1.24.0}"
 }
-
 version_ge() { # installed required
 	local installed="$1" required="$2" sorted
 	[[ -n "$installed" && -n "$required" ]] || return 1
@@ -182,7 +160,6 @@ version_ge() { # installed required
 	sorted="$(printf '%s\n%s\n' "$required" "$installed" | sort -V)"
 	[[ "$sorted" == "$required"$'\n'"$installed" ]]
 }
-
 go_cmd_path() {
 	local candidate=""
 	if [[ "$GO_BIN" == */* ]]; then
@@ -194,27 +171,23 @@ go_cmd_path() {
 	[[ -n "$candidate" && -x "$candidate" ]] || return 1
 	printf '%s\n' "$candidate"
 }
-
 installed_go_version() {
 	local go_path="$1" raw ver
 	raw="$("$go_path" version 2>/dev/null || true)"
 	ver="$(awk 'NR == 1 { print $3 }' <<<"$raw")"
 	printf '%s\n' "${ver#go}"
 }
-
 go_is_sufficient() {
 	local go_path go_ver
 	go_path="$(go_cmd_path)" || return 1
 	go_ver="$(installed_go_version "$go_path")"
 	version_ge "$go_ver" "$(go_required_version)"
 }
-
 normalize_mirror() {
 	local url="$1"
 	[[ "$url" =~ ^(https?|file)://[^[:space:]]+$ ]] || die "Invalid mirror URL: $url"
 	printf '%s\n' "${url%/}/"
 }
-
 validate_build_parameters() {
 	[[ "$DEBIAN_RELEASE" =~ ^[a-z][a-z0-9-]*$ ]] || die "Invalid Debian release codename: $DEBIAN_RELEASE"
 	[[ "$APP_VERSION" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]] || die "Invalid APP_VERSION: $APP_VERSION"
@@ -222,9 +195,6 @@ validate_build_parameters() {
 	[[ -z "$RELEASE_COMMIT" || "$RELEASE_COMMIT" =~ ^[0-9a-fA-F]{6,64}$ ]] || die "Invalid RELEASE_COMMIT: $RELEASE_COMMIT"
 	DEBIAN_MIRROR="$(normalize_mirror "$DEBIAN_MIRROR")" || exit 1
 	DEBIAN_SECURITY_MIRROR="$(normalize_mirror "$DEBIAN_SECURITY_MIRROR")" || exit 1
-
-	# Disable pathname expansion while splitting on whitespace so tokens such as
-	# "*" are rejected instead of being expanded to repository file names.
 	set -f
 	local pkg
 	for pkg in $EXTRA_PACKAGES; do
@@ -235,7 +205,6 @@ validate_build_parameters() {
 	done
 	set +f
 }
-
 # ---------------------------------------------------------------------------
 # Dependency checks
 # ---------------------------------------------------------------------------
@@ -244,20 +213,16 @@ CHECK_ROOT_FAILED=0
 CHECK_APT_FAILED=0
 CHECK_GO_FAILED=0
 CHECK_INPUTS_FAILED=0
-
 check_pass() {
 	printf '  [ OK ] %s\n' "$*"
 }
-
 check_fail() {
 	printf '  [FAIL] %s\n' "$*"
 	CHECK_FAILURES=$((CHECK_FAILURES + 1))
 }
-
 check_info() {
 	printf '  [INFO] %s\n' "$*"
 }
-
 run_checks() {
 	local phase="$1"
 	CHECK_FAILURES=0
@@ -265,9 +230,7 @@ run_checks() {
 	CHECK_APT_FAILED=0
 	CHECK_GO_FAILED=0
 	CHECK_INPUTS_FAILED=0
-
 	printf '==> Checking requirements (%s)\n' "$phase"
-
 	if ((EUID == 0)); then
 		check_pass "running as root"
 	else
@@ -278,7 +241,6 @@ run_checks() {
 			check_fail "root privileges are required for lb build (current user: $(id -un)); run the build with sudo"
 		fi
 	fi
-
 	local host_arch
 	host_arch="$(uname -m)"
 	if [[ "$host_arch" == "x86_64" ]]; then
@@ -287,7 +249,6 @@ run_checks() {
 		CHECK_APT_FAILED=1
 		check_fail "host architecture is '$host_arch'; this builder targets amd64 and needs an x86_64 build host"
 	fi
-
 	local -a missing_cmds=()
 	local cmd
 	for cmd in lb debootstrap xorriso mksquashfs file sha256sum awk sort tee grep wget xz cpio gzip; do
@@ -302,14 +263,12 @@ run_checks() {
 		CHECK_APT_FAILED=1
 		check_fail "missing host tools: ${missing_cmds[*]}"
 	fi
-
 	if [[ -s /usr/share/keyrings/debian-archive-keyring.gpg || -s /usr/share/keyrings/debian-archive-keyring.asc ]]; then
 		check_pass "Debian archive keyring present"
 	else
 		CHECK_APT_FAILED=1
 		check_fail "Debian archive keyring missing (/usr/share/keyrings/debian-archive-keyring.gpg); install debian-archive-keyring"
 	fi
-
 	local go_path go_ver go_req
 	go_req="$(go_required_version)"
 	if go_path="$(go_cmd_path)"; then
@@ -324,7 +283,6 @@ run_checks() {
 		CHECK_GO_FAILED=1
 		check_fail "Go toolchain not found ('$GO_BIN'); install Go >= $go_req from https://go.dev/dl/ or pass GO=/path/to/go"
 	fi
-
 	# Repository inputs (the main application tree is written in parallel with
 	# this script; a missing input fails clearly instead of producing a broken ISO).
 	local -a missing_inputs=()
@@ -377,13 +335,11 @@ run_checks() {
 			check_fail "assets/sounds/startup.wav is empty or is not a RIFF/WAV file"
 		fi
 	fi
-
 	if ((${#missing_cmds[@]} == 0)) && command -v lb >/dev/null 2>&1; then
 		local lb_version=""
 		lb_version="$(lb --version 2>/dev/null | head -n 1 || true)"
 		check_info "live-build: ${lb_version:-version unknown}"
 	fi
-
 	if ((CHECK_FAILURES > 0)); then
 		printf '\n==> %d requirement check(s) failed.\n' "$CHECK_FAILURES"
 		return 1
@@ -391,7 +347,6 @@ run_checks() {
 	printf '\n==> All requirements are satisfied.\n'
 	return 0
 }
-
 print_check_hints() {
 	printf '\nHints:\n'
 	if ((CHECK_APT_FAILED > 0)); then
@@ -411,13 +366,11 @@ print_check_hints() {
 		printf '    sound/theme assets, systemd units, live-build templates).\n'
 	fi
 }
-
 install_host_deps() {
 	if ((EUID != 0)); then
 		die "--install-deps requires root; run: sudo ./build-iso.sh --install-deps"
 	fi
 	command -v apt-get >/dev/null 2>&1 || die "apt-get not found; install these packages with your package manager: ${HOST_APT_PACKAGES[*]}"
-
 	local -a packages=("${HOST_APT_PACKAGES[@]}")
 	if ! go_is_sufficient; then
 		if [[ "$GO_BIN" == "go" ]]; then
@@ -426,7 +379,6 @@ install_host_deps() {
 			warn "Go toolchain '$GO_BIN' is missing or older than $(go_required_version); not installing golang-go because GO/--go was given explicitly."
 		fi
 	fi
-
 	log "Installing host packages with apt-get: ${packages[*]}"
 	if ! DEBIAN_FRONTEND=noninteractive apt-get update; then
 		die "apt-get update failed"
@@ -436,7 +388,6 @@ install_host_deps() {
 	fi
 	log "Host package installation finished"
 }
-
 # ---------------------------------------------------------------------------
 # Cleanup
 # ---------------------------------------------------------------------------
@@ -447,7 +398,6 @@ clean_all() {
 	rm -f -- "$DIST_DIR"/.oldpc2cloud.iso*.tmp.*
 	log "Removed build/live-work, build/oldpc2cloud, build/iso-build.log and dist/oldpc2cloud.iso(.sha256)"
 }
-
 # Build inside the Docker image (see Dockerfile). The project may be mounted from
 # a Windows folder, which cannot hold live-build's chroot, symlinks and device
 # nodes, so the build runs from a copy at /work. Only the ISO and its checksum
@@ -459,13 +409,11 @@ run_in_container() {
 		die "--in-container expects the project mounted at $mount; run it from the repository root with: docker run ... -v \"\${PWD}:$mount\" oldpc2cloud-builder"
 	fi
 	[[ -f "$REPO_ROOT/go.mod" && -d "$REPO_ROOT/build/live-build" ]] || die "$mount does not contain the OldPC2Cloud project"
-
 	log "Copying project from $mount to $work"
 	rm -rf -- "$work"
 	mkdir -p -- "$work/dist"
 	cp -a -- "$mount/." "$work/" || die "could not copy $mount to $work"
 	cd "$work"
-
 	local -a args=(--install-deps)
 	if ((OPT_KEEP_WORK == 1)); then
 		args+=(--keep-work)
@@ -478,7 +426,6 @@ run_in_container() {
 	if ! GO_BIN="go" "$work/build-iso.sh" "${args[@]}"; then
 		die "container build failed. With Docker, --keep-work has no effect after the container exits; rerun without --rm and with a shell to inspect /work/build/live-work."
 	fi
-
 	[[ -s "$work/dist/oldpc2cloud.iso" ]] || die "build finished without $work/dist/oldpc2cloud.iso"
 	if [[ "$REPO_ROOT" != "$work" ]]; then
 		log "Copying dist/oldpc2cloud.iso and dist/oldpc2cloud.iso.sha256 to $mount/dist"
@@ -487,18 +434,15 @@ run_in_container() {
 	fi
 	log "Container build complete: $mount/dist/oldpc2cloud.iso"
 }
-
 cleanup_publish_temps() {
 	rm -f -- "$DIST_DIR"/.oldpc2cloud.iso*.tmp.* 2>/dev/null || true
 }
-
 # ---------------------------------------------------------------------------
 # Build stages
 # ---------------------------------------------------------------------------
 build_app_binary() {
 	log "Building the OldPC2Cloud binary (linux/amd64, CGO disabled, version $APP_VERSION)"
 	mkdir -p "$BUILD_DIR"
-
 	local go_path
 	if ! go_path="$(go_cmd_path)"; then
 		die "Go toolchain not found ('$GO_BIN'); cannot build the application"
@@ -506,7 +450,6 @@ build_app_binary() {
 	if ! go_is_sufficient; then
 		die "Go toolchain at '$go_path' is older than required $(go_required_version) (found $(installed_go_version "$go_path"))"
 	fi
-
 	(
 		cd "$REPO_ROOT"
 		CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$go_path" build \
@@ -518,14 +461,12 @@ build_app_binary() {
 	[[ -x "$APP_BIN" ]] || die "Go build finished without creating an executable at $APP_BIN"
 	log "Built $APP_BIN ($(stat -c '%s' "$APP_BIN") bytes)"
 }
-
 prepare_live_config() {
 	log "Preparing Debian Live Build configuration (Debian $DEBIAN_RELEASE, amd64, iso-hybrid BIOS+UEFI)"
 	mkdir -p "$BUILD_DIR"
 	# A fresh work directory avoids stale live-build stage caches after config changes.
 	rm -rf -- "$WORK_DIR"
 	mkdir -p "$WORK_DIR"
-
 	local -a lb_args=(
 		noauto
 		--ignore-system-defaults
@@ -574,15 +515,12 @@ prepare_live_config() {
 		--iso-publisher "OldPC2Cloud"
 		--iso-volume "OLD_PC2CLOUD"
 	)
-
 	if ! (cd "$WORK_DIR" && DEBIAN_FRONTEND=noninteractive lb config "${lb_args[@]}"); then
 		die "lb config failed"
 	fi
-
 	# Copy static live-build templates (package list, hooks, keyboard files and
 	# the silent direct-boot bootloader overrides).
 	cp -a -- "$TEMPLATE_DIR/." "$WORK_DIR/config/"
-
 	# The bootloader overrides remove the Debian boot menu and hard-hat splash.
 	# Fail early instead of silently building an ISO with the default menu.
 	local boot_file
@@ -593,13 +531,11 @@ prepare_live_config() {
 		"$WORK_DIR/config/bootloaders/splash.svg"; do
 		[[ -f "$boot_file" ]] || die "live-build bootloader template missing: $boot_file"
 	done
-
 	local hook_file
 	for hook_file in "$WORK_DIR"/config/hooks/live/*.hook.chroot; do
 		[[ -f "$hook_file" ]] || die "live-build hook missing from templates: $hook_file"
 		chmod 0755 "$hook_file"
 	done
-
 	# Optional extra packages (validated earlier).
 	if [[ -n "$EXTRA_PACKAGES" ]]; then
 		local pkg
@@ -607,7 +543,6 @@ prepare_live_config() {
 			printf '%s\n' "$pkg" >>"$WORK_DIR/config/package-lists/oldpc2cloud.list.chroot"
 		done
 	fi
-
 	# Stage chroot includes. These land directly in the live filesystem.
 	local inc="$WORK_DIR/config/includes.chroot"
 	install -d -m 0755 \
@@ -619,7 +554,6 @@ prepare_live_config() {
 		"$inc/usr/lib/systemd/system" \
 		"$inc/usr/lib/tmpfiles.d" \
 		"$inc/etc/systemd/logind.conf.d"
-
 	install -m 0755 "$APP_BIN" "$inc/usr/bin/oldpc2cloud"
 	install -m 0644 "$REPO_ROOT/assets/sounds/startup.wav" "$inc/usr/share/oldpc2cloud/sounds/startup.wav"
 	install -m 0644 "$REPO_ROOT/configs/settings.example.json" "$inc/etc/oldpc2cloud/settings.json"
@@ -627,13 +561,11 @@ prepare_live_config() {
 	install -m 0644 "$REPO_ROOT/systemd/oldpc2cloud-ssh-hostkeys.service" "$inc/usr/lib/systemd/system/oldpc2cloud-ssh-hostkeys.service"
 	install -m 0644 "$REPO_ROOT/systemd/oldpc2cloud-logind.conf" "$inc/etc/systemd/logind.conf.d/10-oldpc2cloud.conf"
 	install -m 0644 "$REPO_ROOT/systemd/oldpc2cloud.tmpfiles.conf" "$inc/usr/lib/tmpfiles.d/oldpc2cloud.conf"
-
 	# Build identity for the Updates app (compared with the GitHub releases).
 	printf '{\n  "tag": "%s",\n  "commit": "%s",\n  "app_version": "%s",\n  "built_at": "%s"\n}\n' \
 		"$RELEASE_TAG" "$RELEASE_COMMIT" "$APP_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 		>"$inc/usr/share/oldpc2cloud/release.json"
 	chmod 0644 "$inc/usr/share/oldpc2cloud/release.json"
-
 	local theme theme_count=0
 	for theme in "$REPO_ROOT"/assets/themes/*.json; do
 		[[ -f "$theme" ]] || continue
@@ -641,16 +573,13 @@ prepare_live_config() {
 		theme_count=$((theme_count + 1))
 	done
 	((theme_count > 0)) || die "No theme JSON files found in assets/themes/"
-
 	# Early sanity check: fail before the long lb build if staging is incomplete.
 	[[ -x "$inc/usr/bin/oldpc2cloud" ]] || die "staged /usr/bin/oldpc2cloud missing"
 	[[ -s "$inc/etc/oldpc2cloud/settings.json" ]] || die "staged settings.json missing"
 	[[ -s "$inc/usr/share/oldpc2cloud/sounds/startup.wav" ]] || die "staged startup.wav missing"
 	[[ -s "$inc/usr/share/oldpc2cloud/release.json" ]] || die "staged release.json missing"
-
 	log "live-build config prepared in $WORK_DIR (packages, app, assets, $theme_count theme(s), systemd units, hooks, silent boot configs, release $RELEASE_TAG)"
 }
-
 run_lb_build() {
 	log "Running lb build. This downloads Debian packages and can take 10-30+ minutes."
 	log "Full log: $BUILD_LOG"
@@ -658,7 +587,6 @@ run_lb_build() {
 		die "lb build failed. See $BUILD_LOG; the work directory was kept at $WORK_DIR for inspection (use --clean to remove it)."
 	fi
 }
-
 # Run one live-build stage (lb bootstrap, lb chroot or lb binary) and append its
 # output to $BUILD_LOG. The GitHub Actions workflow calls the stages as separate
 # steps so the run page shows where the build is.
@@ -670,7 +598,6 @@ run_lb_stage() {
 		die "lb $stage failed. See $BUILD_LOG; the work directory was kept at $WORK_DIR for inspection (use --clean to remove it)."
 	fi
 }
-
 find_built_iso() {
 	local candidate
 	for candidate in \
@@ -689,28 +616,23 @@ find_built_iso() {
 	done < <(find "$WORK_DIR" -maxdepth 2 -type f \( -name '*.hybrid.iso' -o -name '*.iso' \) 2>/dev/null | sort)
 	return 1
 }
-
 verify_and_publish_iso() {
 	local iso_file size file_desc el_torito bios_count uefi_count hybrid_count
 	if ! iso_file="$(find_built_iso)"; then
 		die "lb build finished without an ISO in $WORK_DIR (see $BUILD_LOG)"
 	fi
-
 	size="$(stat -c '%s' "$iso_file")"
 	if ((size < 10485760)); then
 		die "built image is unexpectedly small (${size} bytes): $iso_file"
 	fi
-
 	file_desc="$(file -b "$iso_file")"
 	if [[ "$file_desc" != *"ISO 9660"* ]]; then
 		die "built image is not an ISO 9660 image: $file_desc"
 	fi
-
 	el_torito="$(xorriso -indev "$iso_file" -report_el_torito plain 2>/dev/null || true)"
 	bios_count="$(grep -cE '^El Torito boot img *:.*[[:space:]]BIOS[[:space:]]' <<<"$el_torito" || true)"
 	uefi_count="$(grep -cE '^El Torito boot img *:.*[[:space:]]UEFI[[:space:]]' <<<"$el_torito" || true)"
 	hybrid_count="$(grep -cE '^Boot record *:.*El Torito.*(MBR|GPT)' <<<"$el_torito" || true)"
-
 	if ((bios_count < 1 || uefi_count < 1)); then
 		printf '%s\n' "$el_torito" >&2
 		die "built ISO is missing a BIOS or UEFI boot image (BIOS entries: $bios_count, UEFI entries: $uefi_count)"
@@ -718,32 +640,26 @@ verify_and_publish_iso() {
 	if ((hybrid_count < 1)); then
 		warn "xorriso did not report an MBR/GPT hybrid system area; the image has El Torito boot entries but may not boot from USB"
 	fi
-
 	log "Verified bootable ISO: $file_desc"
 	log "El Torito entries: BIOS=$bios_count UEFI=$uefi_count hybrid=$hybrid_count"
-
 	mkdir -p "$DIST_DIR"
 	local tmp_iso="$DIST_DIR/.oldpc2cloud.iso.tmp.$$"
 	local tmp_sum="$DIST_DIR/.oldpc2cloud.iso.sha256.tmp.$$"
 	cp -- "$iso_file" "$tmp_iso"
 	chmod 0644 "$tmp_iso"
 	mv -f -- "$tmp_iso" "$DIST_ISO"
-
 	local hash
 	hash="$(sha256sum "$DIST_ISO" | awk '{print $1}')"
 	printf '%s  %s\n' "$hash" "oldpc2cloud.iso" >"$tmp_sum"
 	chmod 0644 "$tmp_sum"
 	mv -f -- "$tmp_sum" "$DIST_SUM"
-
 	log "Published dist/oldpc2cloud.iso ($(stat -c '%s' "$DIST_ISO") bytes, SHA-256 $hash)"
 	log "Checksum written to dist/oldpc2cloud.iso.sha256"
 }
-
 # Run a single build stage for staged/CI builds (--stage NAME). Each stage uses
 # the outputs of the previous one in build/ and build/live-work/.
 run_stage() {
 	local stage="$1"
-
 	case "$stage" in
 	deps)
 		install_host_deps
@@ -754,7 +670,6 @@ run_stage() {
 		fi
 		;;
 	esac
-
 	case "$stage" in
 	deps)
 		if ! run_checks "build"; then
@@ -806,7 +721,6 @@ run_stage() {
 		;;
 	esac
 }
-
 # ---------------------------------------------------------------------------
 # Argument parsing
 # ---------------------------------------------------------------------------
@@ -817,7 +731,6 @@ OPT_KEEP_WORK=0
 OPT_STAGE=""
 OPT_VM=0
 OPT_IN_CONTAINER=0
-
 while (($# > 0)); do
 	case "$1" in
 	--check)
@@ -918,9 +831,7 @@ while (($# > 0)); do
 		;;
 	esac
 done
-
 trap cleanup_publish_temps EXIT
-
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -928,15 +839,12 @@ if ((OPT_CLEAN == 1)); then
 	clean_all
 	exit 0
 fi
-
 validate_build_parameters
-
 if [[ -n "$OPT_STAGE" && "$OPT_STAGE" != "all" ]]; then
 	if ((OPT_CHECK == 1 || OPT_CLEAN == 1 || OPT_VM == 1 || OPT_IN_CONTAINER == 1)); then
 		die "--stage cannot be combined with --check, --clean, --vm or --in-container"
 	fi
 fi
-
 if ((OPT_IN_CONTAINER == 1)); then
 	if ((OPT_VM == 1)); then
 		die "--vm needs QEMU and cannot be used with --in-container; test dist/oldpc2cloud.iso in a virtual machine on the host"
@@ -947,55 +855,44 @@ if ((OPT_IN_CONTAINER == 1)); then
 	run_in_container
 	exit 0
 fi
-
 if ((OPT_INSTALL_DEPS == 1)); then
 	install_host_deps
 fi
-
 if [[ -n "$OPT_STAGE" && "$OPT_STAGE" != "all" ]]; then
 	run_stage "$OPT_STAGE"
 	exit 0
 fi
-
 check_phase="build"
 if ((OPT_CHECK == 1)); then
 	check_phase="check"
 fi
-
 if ! run_checks "$check_phase"; then
 	print_check_hints
 	exit 1
 fi
-
 if ((OPT_CHECK == 1)); then
 	log "Check complete. The host is ready to build with: sudo ./build-iso.sh --release $DEBIAN_RELEASE"
 	exit 0
 fi
-
 if ((EUID != 0)); then
 	die "Root privileges are required to run lb build. Run: sudo ./build-iso.sh"
 fi
-
 log "OldPC2Cloud ISO build starting"
 log "Target: Debian $DEBIAN_RELEASE, amd64 | mirror: $DEBIAN_MIRROR | security: $DEBIAN_SECURITY_MIRROR"
 log "Kernel command line: $BOOTAPPEND_LIVE"
-
 build_app_binary
 prepare_live_config
 run_lb_build
 verify_and_publish_iso
-
 if ((OPT_KEEP_WORK == 1)) || [[ "$KEEP_WORK" == "1" || "$KEEP_WORK" == "true" || "$KEEP_WORK" == "yes" ]]; then
 	log "Keeping live-build work directory at $WORK_DIR"
 else
 	log "Removing live-build work directory $WORK_DIR (pass --keep-work to keep it)"
 	rm -rf -- "$WORK_DIR"
 fi
-
 log "Build complete: dist/oldpc2cloud.iso"
 log "Test it with: ./scripts/test-vm.sh            (legacy BIOS)"
 log "         or: ./scripts/test-vm.sh --uefi      (UEFI boot)"
-
 if ((OPT_VM == 1)); then
 	log "Launching QEMU test VM"
 	"$REPO_ROOT/scripts/test-vm.sh" "$DIST_ISO"

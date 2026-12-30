@@ -56,6 +56,7 @@ type localState struct {
 	searchLabel  string
 	searchQuery  string
 	searching    bool
+	searchSeq    int
 	results      []localfiles.Finding
 	truncated    bool
 	resultsRoot  string
@@ -88,6 +89,7 @@ type localDirMsg struct {
 }
 
 type localSearchMsg struct {
+	seq       int
 	root      string
 	label     string
 	query     string
@@ -126,12 +128,16 @@ func (m *MainModel) ensureLocalInputs() {
 func (m *MainModel) scanLocalPlacesCmd(auto bool) tea.Cmd {
 	runner := m.env.Runner
 	p := m.env.Paths
-	return func() tea.Msg {
+	cmd := func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		places, err := localfiles.ScanPlaces(ctx, runner, p)
 		return localPlacesMsg{places: places, err: err, auto: auto}
 	}
+	if auto {
+		return cmd
+	}
+	return withSearchPause(m.cfg.Interface.Animations, cmd)
 }
 
 func (m *MainModel) loadLocalDirCmd(dir string) tea.Cmd {
@@ -141,15 +147,25 @@ func (m *MainModel) loadLocalDirCmd(dir string) tea.Cmd {
 	}
 }
 
-func (m *MainModel) localSearchCmd(root, label, query string) tea.Cmd {
+func (m *MainModel) localSearchCmd(root, label, query string, seq int) tea.Cmd {
 	p := m.env.Paths
-	return func() tea.Msg {
+	cmd := func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		results, truncated, err := localfiles.Search(ctx, []string{root}, query, localfiles.SearchOptions{
 			Skip: []string{p.ModulesDir()},
 		})
-		return localSearchMsg{root: root, label: label, query: query, results: results, truncated: truncated, err: err}
+		return localSearchMsg{seq: seq, root: root, label: label, query: query, results: results, truncated: truncated, err: err}
+	}
+	return withSearchPause(m.cfg.Interface.Animations, cmd)
+}
+
+// cancelLocalSearch stops the visible search state and makes sure a late
+// result of the canceled search is ignored.
+func (m *MainModel) cancelLocalSearch() {
+	if m.local.searching {
+		m.local.searchSeq++
+		m.local.searching = false
 	}
 }
 
@@ -176,6 +192,7 @@ func (m *MainModel) localInstallCmd(isoPath, name string) tea.Cmd {
 // openLocalBrowser opens the local file browser on the drive list and starts
 // a fresh scan.
 func (m *MainModel) openLocalBrowser() tea.Cmd {
+	m.cancelLocalSearch()
 	m.ensureLocalInputs()
 	m.local.open = true
 	m.local.view = localViewPlaces
@@ -186,14 +203,15 @@ func (m *MainModel) openLocalBrowser() tea.Cmd {
 	m.local.naming = false
 	m.local.installing = false
 	m.local.searching = false
-	m.local.scanning = len(m.local.places) == 0
+	m.local.scanning = true
 	m.local.scanErr = ""
-	return m.scanLocalPlacesCmd(false)
+	return m.withBusyTick(m.scanLocalPlacesCmd(false))
 }
 
 // openLocalForPlace switches to the App Store and opens the folder of place
 // directly. The USB watcher uses it when a stick is plugged in.
 func (m *MainModel) openLocalForPlace(place localfiles.Place) {
+	m.cancelLocalSearch()
 	m.ensureLocalInputs()
 	m.focusContent = true
 	m.activeTarget = targetAppStore
@@ -334,10 +352,13 @@ func (m *MainModel) updateLocalMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, nil
 
 	case localSearchMsg:
-		if !m.local.open {
+		if msg.seq != m.local.searchSeq {
 			return true, nil
 		}
 		m.local.searching = false
+		if !m.local.open {
+			return true, nil
+		}
 		m.local.resultsRoot = msg.root
 		m.local.resultsQuery = msg.query
 		m.local.results = msg.results
@@ -458,7 +479,9 @@ func (m *MainModel) updateLocalKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 			m.local.truncated = false
 			m.local.errMsg = ""
 			m.local.idx = 0
-			return false, m.localSearchCmd(m.local.searchRoot, m.local.searchLabel, query)
+			m.local.searchSeq++
+			seq := m.local.searchSeq
+			return false, m.withBusyTick(m.localSearchCmd(m.local.searchRoot, m.local.searchLabel, query, seq))
 		case "esc":
 			m.local.searchInput.Blur()
 			m.local.view = m.local.prev
@@ -486,7 +509,7 @@ func (m *MainModel) updateLocalKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 			place, ok := m.currentPlace()
 			if !ok {
 				m.local.scanning = true
-				return false, m.scanLocalPlacesCmd(false)
+				return false, m.withBusyTick(m.scanLocalPlacesCmd(false))
 			}
 			m.local.view = localViewDir
 			m.local.dir = place.Path
@@ -511,8 +534,10 @@ func (m *MainModel) updateLocalKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 		case "r":
 			m.local.scanning = true
 			m.local.scanErr = ""
-			return false, m.scanLocalPlacesCmd(false)
+			return false, m.withBusyTick(m.scanLocalPlacesCmd(false))
 		case "esc", "backspace":
+			m.cancelLocalSearch()
+			m.local.scanning = false
 			m.local.open = false
 			m.local.errMsg = ""
 			m.local.notice = ""
@@ -598,6 +623,7 @@ func (m *MainModel) updateLocalKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 			m.beginLocalInstall(finding.Path)
 			return false, nil
 		case "s", "/":
+			m.cancelLocalSearch()
 			m.local.prev = localViewResults
 			m.local.searchInput = m.newLocalTextInput(40)
 			m.local.searchInput.Focus()
@@ -605,6 +631,7 @@ func (m *MainModel) updateLocalKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 			m.local.errMsg = ""
 			return false, nil
 		case "esc", "backspace":
+			m.cancelLocalSearch()
 			m.local.errMsg = ""
 			if m.local.prev == localViewDir {
 				m.local.view = localViewDir
@@ -676,7 +703,7 @@ func (m *MainModel) submitLocalName() tea.Cmd {
 	m.st.busyMsg = fmt.Sprintf(i18n.T(lang, "Copying %s and creating the module %s...", "Kopiere %s und erstelle das Modul %s..."), m.local.isoInfo.Name, name)
 	m.st.errMsg = ""
 	m.st.notice = ""
-	return m.localInstallCmd(m.local.isoPath, name)
+	return m.withBusyTick(m.localInstallCmd(m.local.isoPath, name))
 }
 
 // ---------- rendering ----------
@@ -707,11 +734,10 @@ func (m *MainModel) renderLocalBrowser(w, h int, preview bool, lang string) stri
 			lines = append(lines, "  "+s.muted().Render(l))
 		}
 		if m.local.scanning {
-			sp := spinnerFrame(m.frame)
-			if !m.cfg.Interface.Animations || preview {
-				sp = spinnerFrame(-1)
-			}
+			anim := m.cfg.Interface.Animations && !preview
+			sp := spinnerText(m.frame, anim)
 			lines = append(lines, "  "+s.sectionLabel(sp+" "+i18n.T(lang, "Looking for USB drives...", "Suche nach USB-Sticks...")))
+			lines = append(lines, "  "+s.searchBar(m.frame, w-8, anim))
 		}
 		msgs()
 		if len(m.local.places) == 0 {
@@ -822,11 +848,10 @@ func (m *MainModel) renderLocalBrowser(w, h int, preview bool, lang string) stri
 
 	case localViewResults:
 		if m.local.searching {
-			sp := spinnerFrame(m.frame)
-			if !m.cfg.Interface.Animations || preview {
-				sp = spinnerFrame(-1)
-			}
+			anim := m.cfg.Interface.Animations && !preview
+			sp := spinnerText(m.frame, anim)
 			lines = append(lines, "  "+s.sectionLabel(sp+" "+i18n.T(lang, "Searching for ISO files...", "Suche nach ISO-Dateien...")))
+			lines = append(lines, "  "+s.searchBar(m.frame, w-8, anim))
 			return strings.Join(sliceForView(lines, h, 0), "\n")
 		}
 		summary := fmt.Sprintf(i18n.T(lang, "%d ISO file(s) found in %s", "%d ISO-Datei(en) gefunden in %s"), len(m.local.results), truncate(m.local.searchLabel, w-32))
@@ -889,11 +914,9 @@ func (m *MainModel) storeLocalOverlay(w, bodyH int, lang string) (string, bool) 
 		if textW < 16 {
 			textW = 16
 		}
-		sp := spinnerFrame(m.frame)
-		if !m.cfg.Interface.Animations {
-			sp = spinnerFrame(-1)
-		}
-		lines := []string{"  " + s.accentBold().Render(sp+" "+m.st.busyMsg), ""}
+		anim := m.cfg.Interface.Animations
+		sp := spinnerText(m.frame, anim)
+		lines := []string{"  " + s.accentBold().Render(sp+" "+m.st.busyMsg), "", "  " + s.searchBar(m.frame, textW, anim), ""}
 		for _, l := range wrapText(i18n.T(lang, "The ISO image is copied to the server and the virtual machine module is created. For a Home Assistant installer ISO the included Home Assistant OS image is also written to the virtual disk. This can take a few minutes.", "Das ISO-Abbild wird auf den Server kopiert und das Modul für die virtuelle Maschine wird erstellt. Bei einem Home-Assistant-Installer-ISO wird zusätzlich das enthaltene Home-Assistant-OS-Abbild auf die virtuelle Festplatte geschrieben. Das kann einige Minuten dauern."), textW) {
 			lines = append(lines, s.muted().Render(l))
 		}

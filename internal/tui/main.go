@@ -85,6 +85,7 @@ type MainModel struct {
 	now           time.Time
 	loc           *time.Location
 	frame         int
+	busyTicking   bool
 
 	menuIdx         int
 	focusContent    bool
@@ -366,6 +367,9 @@ func (m *MainModel) Update(msg tea.Msg) tea.Cmd {
 	if handled, cmd := m.updateIdleMsg(msg); handled {
 		return cmd
 	}
+	if handled, cmd := m.updateBusyMsg(msg); handled {
+		return cmd
+	}
 	if handled, cmd := m.updateStoreMsg(msg); handled {
 		return cmd
 	}
@@ -541,9 +545,10 @@ func (m *MainModel) openContent(it menuItem) tea.Cmd {
 func (m *MainModel) leaveContent() {
 	m.focusContent = false
 	m.activeModuleID = ""
+	m.cancelLocalSearch()
+	m.local.scanning = false
 	m.local.open = false
 	m.local.naming = false
-	m.local.searching = false
 	m.local.installing = false
 	// If an overlay-owned operation is in flight it refuses to leave; this is
 	// only called after the active screen allowed it.
@@ -717,7 +722,9 @@ func (m *MainModel) confirmOverlay(w, bodyH int, lang string) string {
 			return s.centeredPanel(i18n.T(lang, "Restart", "Neu starten"), strings.Join(lines, "\n"), w, bodyH, boxW)
 		}
 		if c.busy {
-			lines = append(lines, s.accentBold().Render(spinnerFrame(m.frame)+" "+i18n.T(lang, "Asking systemd to reboot...", "systemd wird zum Neustart aufgefordert...")))
+			anim := m.cfg.Interface.Animations
+			lines = append(lines, s.accentBold().Render(spinnerText(m.frame, anim)+" "+i18n.T(lang, "Asking systemd to reboot...", "systemd wird zum Neustart aufgefordert...")))
+			lines = append(lines, "", "  "+s.searchBar(m.frame, textW, anim))
 			return s.centeredPanel(i18n.T(lang, "Restart", "Neu starten"), strings.Join(lines, "\n"), w, bodyH, boxW)
 		}
 		for _, l := range wrapText(i18n.T(lang, "All running services will be stopped and the server will restart. This console will disconnect.", "Alle laufenden Dienste werden beendet und der Server startet neu. Diese Konsole wird getrennt."), textW) {
@@ -732,7 +739,9 @@ func (m *MainModel) confirmOverlay(w, bodyH int, lang string) string {
 			return s.centeredPanel(i18n.T(lang, "Shutdown", "Herunterfahren"), strings.Join(lines, "\n"), w, bodyH, boxW)
 		}
 		if c.busy {
-			lines = append(lines, s.accentBold().Render(spinnerFrame(m.frame)+" "+i18n.T(lang, "Asking systemd to power off...", "systemd wird zum Herunterfahren aufgefordert...")))
+			anim := m.cfg.Interface.Animations
+			lines = append(lines, s.accentBold().Render(spinnerText(m.frame, anim)+" "+i18n.T(lang, "Asking systemd to power off...", "systemd wird zum Herunterfahren aufgefordert...")))
+			lines = append(lines, "", "  "+s.searchBar(m.frame, textW, anim))
 			return s.centeredPanel(i18n.T(lang, "Shutdown", "Herunterfahren"), strings.Join(lines, "\n"), w, bodyH, boxW)
 		}
 		for _, l := range wrapText(i18n.T(lang, "All running services will be stopped and the server will power off. Press the power button to start it again.", "Alle laufenden Dienste werden beendet und der Server fährt herunter. Drücke den Einschaltknopf, um ihn wieder zu starten."), textW) {
@@ -855,7 +864,7 @@ func (m *MainModel) viewHeader(w int, lang string) string {
 	s := m.styles
 	left := s.pill("OLDPC2CLOUD") + " " + s.bold().Render(m.cfg.System.Hostname)
 	if m.cfg.Interface.Animations {
-		left += " " + s.pulseGlyph("·", m.frame*4)
+		left += " " + s.pulseGlyph("·", m.frame)
 	}
 	var rightParts []string
 	if m.cfg.Interface.ShowSystemStats {

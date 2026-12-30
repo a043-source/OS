@@ -122,7 +122,7 @@ func collectBatch(t *testing.T, cmd tea.Cmd, wait time.Duration) []tea.Msg {
 	// flatten them and drop ticks so only real messages are collected.
 	isTick := func(msg tea.Msg) bool {
 		switch msg.(type) {
-		case obTickMsg, obIdleTickMsg, idleTickMsg, netTickMsg, modTickMsg, tickMsg, splashTickMsg:
+		case obTickMsg, obIdleTickMsg, idleTickMsg, busyTickMsg, netTickMsg, modTickMsg, tickMsg, splashTickMsg:
 			return true
 		}
 		return false

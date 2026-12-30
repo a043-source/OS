@@ -99,7 +99,11 @@ func (m *MainModel) startStoreCheck() tea.Cmd {
 	}
 	m.st.checking = true
 	m.st.lastCheck = time.Now()
-	return m.storeCheckCmd()
+	// Only the visible App Store shows the search animation; background polls
+	// run without the artificial pause.
+	visible := m.focusContent && m.activeTarget == targetAppStore
+	pause := m.cfg.Interface.Animations && visible
+	return m.withBusyTick(withSearchPause(pause, m.storeCheckCmd()))
 }
 
 // updateStoreMsg handles the asynchronous store messages.
@@ -220,10 +224,7 @@ func (m *MainModel) startStoreInstall(repo store.ModuleRepo) tea.Cmd {
 		}
 		return storeInstallMsg{repo: repoCopy}
 	}
-	if tick := m.moduleTickCmd(); tick != nil {
-		return tea.Batch(cmd, tick)
-	}
-	return cmd
+	return m.withBusyTick(cmd)
 }
 
 // updateStoreKey handles the App Store screen. It returns back=true when Esc
@@ -285,12 +286,10 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 		return strings.Join(lines, "\n")
 	}
 	// Header with the check status.
+	anim := m.cfg.Interface.Animations && !preview
 	status := ""
 	if m.st.checking {
-		spinner := spinnerFrame(m.frame)
-		if !m.cfg.Interface.Animations || preview {
-			spinner = spinnerFrame(-1)
-		}
+		spinner := spinnerText(m.frame, anim)
 		status = s.sectionLabel(spinner + " " + i18n.T(lang, "Checking GitHub for modules...", "GitHub wird nach Modulen durchsucht..."))
 	} else if !m.st.reposTime.IsZero() {
 		status = s.muted().Render(fmt.Sprintf(i18n.T(lang, "Checked %s  -  refreshes every %ds", "Geprüft %s  -  Aktualisierung alle %ds"), m.st.reposTime.Local().Format("15:04:05"), int(m.storeCheckInterval().Seconds())))
@@ -299,6 +298,9 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 	}
 	if status != "" {
 		lines = append(lines, "  "+status)
+		if m.st.checking {
+			lines = append(lines, "  "+s.searchBar(m.frame, w-8, anim))
+		}
 	}
 	lines = append(lines, kvLines(i18n.T(lang, "Source", "Quelle"), fmt.Sprintf("github.com/%s  -  %s: %s", owner, i18n.T(lang, "topic", "Topic"), topic), 10, w, s)...)
 	for _, l := range wrapText(i18n.T(lang, "Press L to browse local files and USB drives for ISO images.", "Drücke L, um lokale Dateien und USB-Sticks nach ISO-Abbildern zu durchsuchen."), w-6) {
@@ -313,11 +315,8 @@ func (m *MainModel) renderAppStore(w, h int, preview bool, lang string) string {
 		}
 	}
 	if m.st.busy {
-		spinner := spinnerFrame(m.frame)
-		if !m.cfg.Interface.Animations || preview {
-			spinner = spinnerFrame(-1)
-		}
-		lines = append(lines, "  "+s.sectionLabel(spinner+" "+m.st.busyMsg))
+		lines = append(lines, "  "+s.sectionLabel(spinnerText(m.frame, anim)+" "+m.st.busyMsg))
+		lines = append(lines, "  "+s.searchBar(m.frame, w-8, anim))
 	}
 	lines = append(lines, "")
 
